@@ -1,6 +1,11 @@
 import { AIService } from '../../services/AIService.js';
 import { LanguageService } from '../../core/LanguageService.js';
-import { RUMOR_TEMPLATES, PLOT_HOOKS, DEFAULTS } from './RumorsData.js';
+
+const DEFAULTS = {
+    town: { es: "Pueblo Viejo", en: "Old Town" },
+    npcName: { es: "Desconocido", en: "Unknown" },
+    npcRole: { es: "Viajero", en: "Traveler" }
+};
 
 export default class RumorsModel {
     constructor() {
@@ -8,8 +13,92 @@ export default class RumorsModel {
         this.defaultNpcName = DEFAULTS.npcName;
         this.defaultNpcRole = DEFAULTS.npcRole;
 
-        this.templates = RUMOR_TEMPLATES;
-        this.plotHooks = PLOT_HOOKS;
+        this.grammar = {
+            rumor: {
+                es: {
+                    intros: [
+                        "Se dice que",
+                        "Algunos murmuran que",
+                        "Dicen las malas lenguas que",
+                        "Se rumorea en la taberna que",
+                        "Hay rumores de que"
+                    ],
+                    subjects: [
+                        "{npcName}, el {npcRole} de {townName},",
+                        "el misterioso {npcName} (el {npcRole} en {townName})",
+                        "el conocido {npcRole} local, {npcName} de {townName},"
+                    ],
+                    actions: [
+                        "fue visto haciendo tratos oscuros",
+                        "sabe dónde está el tesoro perdido",
+                        "está invocando fuerzas que no comprende",
+                        "no es quien dice ser",
+                        "está fabricando venenos prohibidos"
+                    ],
+                    endings: [
+                        "a medianoche.",
+                        "en el bosque viejo.",
+                        "en el cementerio.",
+                        "a espaldas de la guardia.",
+                        "y nadie se atreve a preguntar por qué."
+                    ]
+                },
+                en: {
+                    intros: [
+                        "They say",
+                        "Some whisper that",
+                        "Rumor has it that",
+                        "Word around the tavern is that",
+                        "There are rumors that"
+                    ],
+                    subjects: [
+                        "{npcName}, the {npcRole} of {townName},",
+                        "the mysterious {npcName} (the {npcRole} in {townName})",
+                        "the known local {npcRole}, {npcName} from {townName},"
+                    ],
+                    actions: [
+                        "was seen making dark deals",
+                        "knows where the lost treasure is",
+                        "is summoning forces they don't understand",
+                        "is not who they claim to be",
+                        "is crafting forbidden poisons"
+                    ],
+                    endings: [
+                        "at midnight.",
+                        "in the old forest.",
+                        "in the graveyard.",
+                        "behind the guards' backs.",
+                        "and no one dares to ask why."
+                    ]
+                }
+            },
+            hook: {
+                es: {
+                    intros: [
+                        "Gancho de Aventura: Si los jugadores investigan,",
+                        "Gancho de Aventura: El PNJ negará todo, pero",
+                        "Gancho de Aventura: Esto es una trampa y"
+                    ],
+                    actions: [
+                        "encontrarán huellas que llevan a una cueva.",
+                        "su diario contiene pistas vitales.",
+                        "serán atacados por mercenarios."
+                    ]
+                },
+                en: {
+                    intros: [
+                        "Plot Hook: If the players investigate,",
+                        "Plot Hook: The NPC will deny everything, but",
+                        "Plot Hook: This is a trap and"
+                    ],
+                    actions: [
+                        "they will find footprints leading to a cave.",
+                        "their diary contains vital clues.",
+                        "they will be attacked by mercenaries."
+                    ]
+                }
+            }
+        };
     }
 
     async generateRumor(townName, npcName, npcRole) {
@@ -45,18 +134,19 @@ export default class RumorsModel {
         }
 
         // Fallback procedural generation
-        const temps = this.templates[lang] || this.templates['es'];
-        const hooks = this.plotHooks[lang] || this.plotHooks['es'];
+        const rumorGrammar = this.grammar.rumor[lang] || this.grammar.rumor['es'];
+        const hookGrammar = this.grammar.hook[lang] || this.grammar.hook['es'];
 
-        const templateIndex = Math.floor(Math.random() * temps.length);
-        const hookIndex = Math.floor(Math.random() * hooks.length);
+        const getRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-        let rumorText = temps[templateIndex];
-        rumorText = rumorText.replace(/{townName}/g, town);
-        rumorText = rumorText.replace(/{npcName}/g, name);
-        rumorText = rumorText.replace(/{npcRole}/g, role);
+        let rumorSubject = getRandom(rumorGrammar.subjects)
+            .replace(/{townName}/g, town)
+            .replace(/{npcName}/g, name)
+            .replace(/{npcRole}/g, role);
 
-        const hookText = hooks[hookIndex];
+        let rumorText = `${getRandom(rumorGrammar.intros)} ${rumorSubject} ${getRandom(rumorGrammar.actions)} ${getRandom(rumorGrammar.endings)}`;
+
+        let hookText = `${getRandom(hookGrammar.intros)} ${getRandom(hookGrammar.actions)}`;
 
         return {
             rumor: rumorText,
