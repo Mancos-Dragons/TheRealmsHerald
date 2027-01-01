@@ -1,306 +1,438 @@
 import { z } from 'zod';
+import {
+  RelationshipKindSchema,
+  type WorldEntitiesState,
+  type WorldNpcEntity,
+  type WorldRelationship,
+} from '@core/characters/npcRegistry';
+import {
+  BUILT_IN_SHEET_TEMPLATES,
+  ProficiencyStateSchema,
+  SheetTemplateSchema,
+  VitalValueSchema,
+  buildDefaultValuesForTemplate,
+  findSheetTemplate,
+  type SheetTemplate,
+} from '@core/characters/sheetTemplates';
 import { parseSafeJson } from '@core/security/securityGuards';
 
-export const RelationshipKindSchema = z.enum([
-  'ally',
-  'rival',
-  'mentor',
-  'family',
-  'patron',
-  'debt',
-  'faction',
-]);
-export type RelationshipKind = z.infer<typeof RelationshipKindSchema>;
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const SECURITY_CODE_REGEX = /^TRH-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
-export const CharacterLinkSchema = z.object({
+export function generateSecurityCode(randomValues?: Uint8Array): string {
+  const bytes = randomValues ?? new Uint8Array(8);
+  if (!randomValues) {
+    crypto.getRandomValues(bytes);
+  }
+  const chars: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const byte = bytes[i] ?? 0;
+    chars.push(CODE_ALPHABET[byte % CODE_ALPHABET.length] ?? 'A');
+  }
+  return `TRH-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}`;
+}
+
+export function normalizeSecurityCode(code: string | null | undefined): string {
+  return (code ?? '').trim().toUpperCase();
+}
+
+export function isValidSecurityCodeFormat(code: string): boolean {
+  return SECURITY_CODE_REGEX.test(normalizeSecurityCode(code));
+}
+
+export const CharacterNpcLinkSchema = z.object({
   id: z.string().min(1).max(128),
+  npcId: z.string().max(128).default(''),
   entityName: z.string().min(1).max(120),
   role: z.string().max(120).default(''),
   faction: z.string().max(120).default(''),
+  kingdom: z.string().max(120).default(''),
+  domain: z.string().max(120).default(''),
   location: z.string().max(120).default(''),
   relationKind: RelationshipKindSchema.default('ally'),
   notes: z.string().max(500).default(''),
 });
-export type CharacterLink = z.infer<typeof CharacterLinkSchema>;
-
-export const CharacterStatsSchema = z.object({
-  str: z.coerce.number().int().min(1).max(30).default(10),
-  dex: z.coerce.number().int().min(1).max(30).default(10),
-  con: z.coerce.number().int().min(1).max(30).default(10),
-  int: z.coerce.number().int().min(1).max(30).default(10),
-  wis: z.coerce.number().int().min(1).max(30).default(10),
-  cha: z.coerce.number().int().min(1).max(30).default(10),
-});
-export type CharacterStats = z.infer<typeof CharacterStatsSchema>;
+export type CharacterNpcLink = z.infer<typeof CharacterNpcLinkSchema>;
 
 export const CharacterSheetDataSchema = z.object({
   id: z.string().min(1).max(128),
   name: z.string().min(1).max(120),
   playerName: z.string().max(120).default(''),
-  system: z.enum(['dnd5e', 'pf2e', 'universal']).default('dnd5e'),
+  templateId: z.string().min(1).max(80).default('dnd5e'),
+  templateName: z.string().min(2).max(80).default('D&D 5ª Edición'),
+  templateVersion: z.coerce.number().int().min(1).max(999).default(1),
   ancestry: z.string().max(80).default(''),
   classRole: z.string().max(120).default(''),
-  level: z.coerce.number().int().min(1).max(30).default(1),
-  armorClass: z.coerce.number().int().min(1).max(50).default(12),
-  maxHp: z.coerce.number().int().min(1).max(9999).default(10),
   hometown: z.string().max(120).default(''),
   faction: z.string().max(120).default(''),
+  attributes: z.record(z.string(), z.coerce.number().int().min(-50).max(999)).default({
+    str: 10,
+    dex: 10,
+    con: 10,
+    int: 10,
+    wis: 10,
+    cha: 10,
+  }),
+  vitals: z.record(z.string(), VitalValueSchema).default({
+    level: { current: 1 },
+    proficiencyBonus: { current: 2 },
+    armorClass: { current: 12 },
+    hp: { current: 10, max: 10 },
+    speed: { current: 30 },
+  }),
+  proficiencies: z.record(z.string(), ProficiencyStateSchema).default({}),
+  customFields: z.record(z.string(), z.string().max(500)).default({}),
+  features: z.string().max(6000).default(''),
+  equipment: z.string().max(6000).default(''),
+  spellsAndResources: z.string().max(6000).default(''),
   publicSummary: z.string().max(2000).default(''),
   dmNotes: z.string().max(4000).default(''),
-  links: z.array(CharacterLinkSchema).max(50).default([]),
-  stats: CharacterStatsSchema.default({}),
+  links: z.array(CharacterNpcLinkSchema).max(60).default([]),
 });
 export type CharacterSheetData = z.infer<typeof CharacterSheetDataSchema>;
 
-const SHA256_HEX_SCHEMA = z.string().regex(/^[a-f0-9]{64}$/);
-
-export const HashHistoryEntrySchema = z.object({
-  revision: z.number().int().min(1),
-  previousHash: SHA256_HEX_SCHEMA.nullable(),
-  currentHash: SHA256_HEX_SCHEMA,
+export const SecurityCodeHistoryEntrySchema = z.object({
+  syncVersion: z.number().int().min(1),
+  previousCode: z.string().nullable(),
+  issuedCode: z.string().min(4).max(40),
+  action: z.enum(['created', 'dm_edit', 'verified_import', 'forced_import']),
   updatedAt: z.string(),
   note: z.string().max(240).default(''),
 });
-export type HashHistoryEntry = z.infer<typeof HashHistoryEntrySchema>;
+export type SecurityCodeHistoryEntry = z.infer<typeof SecurityCodeHistoryEntrySchema>;
 
 export const StoredCharacterSheetSchema = z.object({
   data: CharacterSheetDataSchema,
-  revision: z.number().int().min(1),
-  previousHash: SHA256_HEX_SCHEMA.nullable(),
-  currentHash: SHA256_HEX_SCHEMA,
-  hashHistory: z.array(HashHistoryEntrySchema).max(100).default([]),
+  syncVersion: z.coerce.number().int().min(1).default(1),
+  previousSecurityCode: z.string().nullable().default(null),
+  currentSecurityCode: z.string().min(4).max(40).default('TRH-INIT-0001'),
+  codeHistory: z.array(SecurityCodeHistoryEntrySchema).max(100).default([]),
   updatedAt: z.string(),
 });
 export type StoredCharacterSheet = z.infer<typeof StoredCharacterSheetSchema>;
 
-export const SignedCharacterSheetEnvelopeSchema = z.object({
+export const CharactersStateSchema = z.object({
+  sheets: z.array(StoredCharacterSheetSchema).default([]),
+  customTemplates: z.array(SheetTemplateSchema).max(50).default([]),
+});
+export type CharactersState = z.infer<typeof CharactersStateSchema>;
+
+export const SheetTemplateDescriptorSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(2).max(80),
+  version: z.coerce.number().int().min(1).max(999).default(1),
+  isBuiltIn: z.boolean().default(false),
+  definition: SheetTemplateSchema.optional(),
+});
+export type SheetTemplateDescriptor = z.infer<typeof SheetTemplateDescriptorSchema>;
+
+export const CharacterSheetFileEnvelopeSchema = z.object({
   format: z.literal('the-realms-herald.character-sheet'),
-  schemaVersion: z.literal(1),
-  revision: z.number().int().min(1),
-  previousHash: SHA256_HEX_SCHEMA.nullable(),
-  currentHash: SHA256_HEX_SCHEMA,
+  schemaVersion: z.literal(2),
+  template: SheetTemplateDescriptorSchema,
+  syncVersion: z.coerce.number().int().min(1),
+  securityCode: z.string().min(4).max(40),
+  previousSecurityCode: z.string().nullable().default(null),
   exportedAt: z.string(),
   sheet: CharacterSheetDataSchema,
 });
-export type SignedCharacterSheetEnvelope = z.infer<typeof SignedCharacterSheetEnvelopeSchema>;
+export type CharacterSheetFileEnvelope = z.infer<typeof CharacterSheetFileEnvelopeSchema>;
 
-export const WorldNpcEntitySchema = z.object({
-  id: z.string().min(1).max(128),
-  name: z.string().min(1).max(120),
-  role: z.string().max(120).default(''),
-  faction: z.string().max(120).default(''),
-  location: z.string().max(120).default(''),
-  linkedCharacterIds: z.array(z.string()).default([]),
-  notes: z.string().max(1000).default(''),
-  updatedAt: z.string(),
-});
-export type WorldNpcEntity = z.infer<typeof WorldNpcEntitySchema>;
-
-export const WorldRelationshipSchema = z.object({
-  id: z.string().min(1).max(128),
-  fromCharacterId: z.string().min(1).max(128),
-  fromCharacterName: z.string().min(1).max(120),
-  toEntityName: z.string().min(1).max(120),
-  kind: RelationshipKindSchema,
-  notes: z.string().max(500).default(''),
-});
-export type WorldRelationship = z.infer<typeof WorldRelationshipSchema>;
-
-export const WorldEntitiesStateSchema = z.object({
-  npcs: z.array(WorldNpcEntitySchema).default([]),
-  relationships: z.array(WorldRelationshipSchema).default([]),
-});
-export type WorldEntitiesState = z.infer<typeof WorldEntitiesStateSchema>;
-
-export const CharactersStateSchema = z.object({
-  sheets: z.array(StoredCharacterSheetSchema).default([]),
-});
-export type CharactersState = z.infer<typeof CharactersStateSchema>;
+export type SheetImportMode = 'new' | 'update';
 
 export type SheetImportStatus =
   | 'valid_new'
   | 'valid_update'
-  | 'duplicate'
-  | 'tampered'
-  | 'chain_mismatch'
-  | 'untracked_revision';
+  | 'incompatible_template'
+  | 'already_exists'
+  | 'target_not_found'
+  | 'stale_code'
+  | 'code_mismatch';
 
 export interface SheetImportVerification {
   readonly status: SheetImportStatus;
-  readonly envelope: SignedCharacterSheetEnvelope;
-  readonly recomputedHash: string;
-  readonly existingSheet: StoredCharacterSheet | null;
-  readonly expectedPreviousHash: string | null;
-  readonly expectedRevision: number;
+  readonly importMode: SheetImportMode;
+  readonly envelope: CharacterSheetFileEnvelope;
+  readonly expectedTemplate: SheetTemplate;
+  readonly targetSheet: StoredCharacterSheet | null;
+  readonly expectedSecurityCode: string | null;
+  readonly previousSecurityCode: string | null;
+  readonly receivedSecurityCode: string;
+  readonly compatibilityIssues: readonly string[];
   readonly reason: string;
 }
 
-export function canonicalizeJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalizeJson(item)).join(',')}]`;
-  }
-  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-  const body = entries
-    .map(([key, val]) => `${JSON.stringify(key)}:${canonicalizeJson(val)}`)
-    .join(',');
-  return `{${body}}`;
+export function createBlankCharacterForTemplate(
+  template: SheetTemplate = BUILT_IN_SHEET_TEMPLATES[0]!,
+): CharacterSheetData {
+  const defaults = buildDefaultValuesForTemplate(template);
+  return CharacterSheetDataSchema.parse({
+    id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: '',
+    playerName: '',
+    templateId: template.id,
+    templateName: template.name,
+    templateVersion: template.version,
+    ancestry: '',
+    classRole: '',
+    hometown: '',
+    faction: '',
+    ...defaults,
+    features: '',
+    equipment: '',
+    spellsAndResources: '',
+    publicSummary: '',
+    dmNotes: '',
+    links: [],
+  });
 }
 
-export async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-export function formatShortHashCode(hash: string | null): string {
-  if (!hash) {
-    return 'GENESIS';
-  }
-  const head = hash.slice(0, 12).toUpperCase();
-  return `TRH-${head.slice(0, 4)}-${head.slice(4, 8)}-${head.slice(8, 12)}`;
-}
-
-export async function computeSheetHash(
-  revision: number,
-  previousHash: string | null,
-  sheet: CharacterSheetData,
-): Promise<string> {
-  const validated = CharacterSheetDataSchema.parse(sheet);
-  const canonical = canonicalizeJson({ revision, previousHash, sheet: validated });
-  return sha256Hex(canonical);
-}
-
-export async function sealCharacterSheet(
-  rawData: CharacterSheetData,
-  previousStored: StoredCharacterSheet | null,
-  note: string = 'Actualización de ficha',
-): Promise<StoredCharacterSheet> {
-  const data = CharacterSheetDataSchema.parse(rawData);
-  const revision = previousStored ? previousStored.revision + 1 : 1;
-  const previousHash = previousStored ? previousStored.currentHash : null;
-  const currentHash = await computeSheetHash(revision, previousHash, data);
+export function saveCharacterWithRotatedCode(params: {
+  readonly rawData: CharacterSheetData;
+  readonly existing: StoredCharacterSheet | null;
+  readonly action: 'created' | 'dm_edit' | 'verified_import' | 'forced_import';
+  readonly note?: string;
+  readonly codeGenerator?: () => string;
+}): StoredCharacterSheet {
+  const data = CharacterSheetDataSchema.parse(params.rawData);
+  const previousCode = params.existing ? params.existing.currentSecurityCode : null;
+  const issuedCode = (params.codeGenerator ?? generateSecurityCode)();
+  const syncVersion = params.existing ? params.existing.syncVersion + 1 : 1;
   const nowIso = new Date().toISOString();
 
-  const historyEntry: HashHistoryEntry = {
-    revision,
-    previousHash,
-    currentHash,
+  const historyEntry: SecurityCodeHistoryEntry = {
+    syncVersion,
+    previousCode,
+    issuedCode,
+    action: params.action,
     updatedAt: nowIso,
-    note,
+    note: params.note ?? 'Actualización de ficha',
   };
 
   return {
     data,
-    revision,
-    previousHash,
-    currentHash,
-    hashHistory: [historyEntry, ...(previousStored?.hashHistory ?? [])].slice(0, 100),
+    syncVersion,
+    previousSecurityCode: previousCode,
+    currentSecurityCode: issuedCode,
+    codeHistory: [historyEntry, ...(params.existing?.codeHistory ?? [])].slice(0, 100),
     updatedAt: nowIso,
   };
 }
 
-export function buildSignedEnvelope(stored: StoredCharacterSheet): SignedCharacterSheetEnvelope {
-  return SignedCharacterSheetEnvelopeSchema.parse({
+export function buildCharacterSheetEnvelope(
+  stored: StoredCharacterSheet,
+  template: SheetTemplate,
+): CharacterSheetFileEnvelope {
+  return CharacterSheetFileEnvelopeSchema.parse({
     format: 'the-realms-herald.character-sheet',
-    schemaVersion: 1,
-    revision: stored.revision,
-    previousHash: stored.previousHash,
-    currentHash: stored.currentHash,
+    schemaVersion: 2,
+    template: {
+      id: template.id,
+      name: template.name,
+      version: template.version,
+      isBuiltIn: template.isBuiltIn,
+      definition: template.isBuiltIn ? undefined : template,
+    },
+    syncVersion: stored.syncVersion,
+    securityCode: stored.currentSecurityCode,
+    previousSecurityCode: stored.previousSecurityCode,
     exportedAt: new Date().toISOString(),
     sheet: stored.data,
   });
 }
 
-export async function verifyImportedSheetEnvelope(
-  rawJson: string,
-  existingSheets: readonly StoredCharacterSheet[],
-): Promise<SheetImportVerification> {
-  const parsed = parseSafeJson(rawJson);
-  const envelope = SignedCharacterSheetEnvelopeSchema.parse(parsed);
-  const recomputedHash = await computeSheetHash(
-    envelope.revision,
-    envelope.previousHash,
-    envelope.sheet,
-  );
-  const existing = existingSheets.find((item) => item.data.id === envelope.sheet.id) ?? null;
+export function validateTemplateCompatibility(
+  envelope: CharacterSheetFileEnvelope,
+  expectedTemplate: SheetTemplate,
+): readonly string[] {
+  const issues: string[] = [];
+  const fileTpl = envelope.template;
+  const sameId = fileTpl.id === expectedTemplate.id;
+  const sameName =
+    fileTpl.name.trim().toLowerCase() === expectedTemplate.name.trim().toLowerCase();
 
-  if (recomputedHash !== envelope.currentHash) {
-    return {
-      status: 'tampered',
-      envelope,
-      recomputedHash,
-      existingSheet: existing,
-      expectedPreviousHash: existing ? existing.currentHash : null,
-      expectedRevision: existing ? existing.revision + 1 : 1,
-      reason: 'El código de seguridad posterior (currentHash) no coincide con el contenido de la ficha.',
-    };
+  if (!sameId || !sameName) {
+    issues.push(
+      `Plantilla incompatible: se esperaba "${expectedTemplate.name}" (${expectedTemplate.id}), pero el archivo pertenece a "${fileTpl.name}" (${fileTpl.id}).`,
+    );
   }
 
-  return evaluateChainContinuity(envelope, recomputedHash, existing);
+  const missingAttrs = expectedTemplate.attributes
+    .filter((attr) => !(attr.key in envelope.sheet.attributes))
+    .map((attr) => attr.label);
+  if (missingAttrs.length > 0) {
+    issues.push(`Faltan atributos esperados por "${expectedTemplate.name}": ${missingAttrs.join(', ')}.`);
+  }
+
+  const missingVitals = expectedTemplate.vitals
+    .filter((vital) => !(vital.key in envelope.sheet.vitals))
+    .map((vital) => vital.label);
+  if (missingVitals.length > 0) {
+    issues.push(`Faltan valores vitales esperados por "${expectedTemplate.name}": ${missingVitals.join(', ')}.`);
+  }
+
+  return issues;
 }
 
-function evaluateChainContinuity(
-  envelope: SignedCharacterSheetEnvelope,
-  recomputedHash: string,
-  existing: StoredCharacterSheet | null,
+export function verifyCharacterSheetImport(params: {
+  readonly rawJson: string;
+  readonly importMode: SheetImportMode;
+  readonly expectedTemplateId: string;
+  readonly targetCharacterId?: string | null;
+  readonly existingSheets: readonly StoredCharacterSheet[];
+  readonly customTemplates: readonly SheetTemplate[];
+}): SheetImportVerification {
+  const parsed = parseSafeJson(params.rawJson);
+  const envelope = CharacterSheetFileEnvelopeSchema.parse(parsed);
+  const expectedTemplate = findSheetTemplate(params.expectedTemplateId, params.customTemplates);
+
+  if (!expectedTemplate) {
+    throw new Error(`La plantilla esperada "${params.expectedTemplateId}" no existe en la campaña.`);
+  }
+
+  const compatibilityIssues = validateTemplateCompatibility(envelope, expectedTemplate);
+  const targetSheet = resolveTargetSheet(
+    params.importMode,
+    params.targetCharacterId,
+    envelope.sheet.id,
+    params.existingSheets,
+  );
+
+  if (compatibilityIssues.length > 0) {
+    return buildVerificationResult({
+      status: 'incompatible_template',
+      importMode: params.importMode,
+      envelope,
+      expectedTemplate,
+      targetSheet,
+      compatibilityIssues,
+      reason: compatibilityIssues[0] ?? 'La ficha no es compatible con la plantilla seleccionada.',
+    });
+  }
+
+  if (params.importMode === 'new') {
+    return verifyNewCharacterImport(envelope, expectedTemplate, targetSheet);
+  }
+
+  return verifyExistingCharacterUpdate(envelope, expectedTemplate, targetSheet);
+}
+
+function resolveTargetSheet(
+  importMode: SheetImportMode,
+  targetCharacterId: string | null | undefined,
+  fileSheetId: string,
+  existingSheets: readonly StoredCharacterSheet[],
+): StoredCharacterSheet | null {
+  if (importMode === 'update' && targetCharacterId) {
+    return existingSheets.find((item) => item.data.id === targetCharacterId) ?? null;
+  }
+  return existingSheets.find((item) => item.data.id === fileSheetId) ?? null;
+}
+
+function verifyNewCharacterImport(
+  envelope: CharacterSheetFileEnvelope,
+  expectedTemplate: SheetTemplate,
+  duplicateSheet: StoredCharacterSheet | null,
 ): SheetImportVerification {
-  if (!existing) {
-    const isGenesis = envelope.previousHash === null && envelope.revision === 1;
-    return {
-      status: isGenesis ? 'valid_new' : 'untracked_revision',
+  if (duplicateSheet) {
+    return buildVerificationResult({
+      status: 'already_exists',
+      importMode: 'new',
       envelope,
-      recomputedHash,
-      existingSheet: null,
-      expectedPreviousHash: null,
-      expectedRevision: 1,
-      reason: isGenesis
-        ? 'Ficha nueva íntegra (Revisión 1 · GENESIS).'
-        : `La ficha declara revisión #${envelope.revision} con un hash previo desconocido en esta campaña.`,
-    };
+      expectedTemplate,
+      targetSheet: duplicateSheet,
+      compatibilityIssues: [],
+      reason: `El personaje "${duplicateSheet.data.name}" ya existe en la campaña. Cambia el modo a "Actualizar existente" para verificar su código de seguridad.`,
+    });
   }
 
-  if (envelope.currentHash === existing.currentHash) {
-    return {
-      status: 'duplicate',
-      envelope,
-      recomputedHash,
-      existingSheet: existing,
-      expectedPreviousHash: existing.currentHash,
-      expectedRevision: existing.revision + 1,
-      reason: `Esta revisión (#${envelope.revision}) ya se encuentra cargada en la campaña.`,
-    };
-  }
-
-  const isExactNext =
-    envelope.previousHash === existing.currentHash && envelope.revision === existing.revision + 1;
-
-  if (isExactNext) {
-    return {
-      status: 'valid_update',
-      envelope,
-      recomputedHash,
-      existingSheet: existing,
-      expectedPreviousHash: existing.currentHash,
-      expectedRevision: existing.revision + 1,
-      reason: `Cadena de seguridad intacta (Rev #${existing.revision} → #${envelope.revision}).`,
-    };
-  }
-
-  return {
-    status: 'chain_mismatch',
+  return buildVerificationResult({
+    status: 'valid_new',
+    importMode: 'new',
     envelope,
-    recomputedHash,
-    existingSheet: existing,
-    expectedPreviousHash: existing.currentHash,
-    expectedRevision: existing.revision + 1,
-    reason: `Salto de integridad detectado: se esperaba hash previo ${formatShortHashCode(existing.currentHash)} (Rev #${existing.revision + 1}), pero la ficha trae ${formatShortHashCode(envelope.previousHash)} (Rev #${envelope.revision}).`,
+    expectedTemplate,
+    targetSheet: null,
+    compatibilityIssues: [],
+    reason: `Ficha compatible con "${expectedTemplate.name}". Lista para cargarse como personaje nuevo y recibir su primer código de control del DM.`,
+  });
+}
+
+function verifyExistingCharacterUpdate(
+  envelope: CharacterSheetFileEnvelope,
+  expectedTemplate: SheetTemplate,
+  targetSheet: StoredCharacterSheet | null,
+): SheetImportVerification {
+  if (!targetSheet) {
+    return buildVerificationResult({
+      status: 'target_not_found',
+      importMode: 'update',
+      envelope,
+      expectedTemplate,
+      targetSheet: null,
+      compatibilityIssues: [],
+      reason: 'No se encontró el personaje destino en la campaña. Selecciona el personaje a actualizar o cárgalo como nuevo.',
+    });
+  }
+
+  const received = normalizeSecurityCode(envelope.securityCode);
+  const expected = normalizeSecurityCode(targetSheet.currentSecurityCode);
+  const previous = normalizeSecurityCode(targetSheet.previousSecurityCode);
+
+  if (received === expected) {
+    return buildVerificationResult({
+      status: 'valid_update',
+      importMode: 'update',
+      envelope,
+      expectedTemplate,
+      targetSheet,
+      compatibilityIssues: [],
+      reason: `Código verificado (${received}). Coincide con la última carga del DM; al confirmar se actualizará la ficha y se generará un nuevo código.`,
+    });
+  }
+
+  if (previous && received === previous) {
+    return buildVerificationResult({
+      status: 'stale_code',
+      importMode: 'update',
+      envelope,
+      expectedTemplate,
+      targetSheet,
+      compatibilityIssues: [],
+      reason: `Código desactualizado: el archivo trae ${received} (versión anterior), pero el DM espera ${expected}. Faltó partir de la última ficha sincronizada.`,
+    });
+  }
+
+  return buildVerificationResult({
+    status: 'code_mismatch',
+    importMode: 'update',
+    envelope,
+    expectedTemplate,
+    targetSheet,
+    compatibilityIssues: [],
+    reason: `Código de seguridad no coincide: se esperaba ${expected}, pero el archivo trae ${received}. Posible modificación externa no autorizada o copia desfasada.`,
+  });
+}
+
+function buildVerificationResult(params: {
+  readonly status: SheetImportStatus;
+  readonly importMode: SheetImportMode;
+  readonly envelope: CharacterSheetFileEnvelope;
+  readonly expectedTemplate: SheetTemplate;
+  readonly targetSheet: StoredCharacterSheet | null;
+  readonly compatibilityIssues: readonly string[];
+  readonly reason: string;
+}): SheetImportVerification {
+  return {
+    status: params.status,
+    importMode: params.importMode,
+    envelope: params.envelope,
+    expectedTemplate: params.expectedTemplate,
+    targetSheet: params.targetSheet,
+    expectedSecurityCode: params.targetSheet?.currentSecurityCode ?? null,
+    previousSecurityCode: params.targetSheet?.previousSecurityCode ?? null,
+    receivedSecurityCode: params.envelope.securityCode,
+    compatibilityIssues: params.compatibilityIssues,
+    reason: params.reason,
   };
 }
 
@@ -308,9 +440,13 @@ export function syncWorldEntitiesFromRoster(
   sheets: readonly StoredCharacterSheet[],
   existingNpcs: readonly WorldNpcEntity[],
 ): WorldEntitiesState {
-  const npcMap = new Map<string, WorldNpcEntity>();
+  const npcById = new Map<string, WorldNpcEntity>();
+  const npcIdByName = new Map<string, string>();
+
   for (const npc of existingNpcs) {
-    npcMap.set(npc.name.trim().toLowerCase(), { ...npc, linkedCharacterIds: [] });
+    const cleanNpc: WorldNpcEntity = { ...npc, linkedCharacterIds: [] };
+    npcById.set(cleanNpc.id, cleanNpc);
+    npcIdByName.set(cleanNpc.name.trim().toLowerCase(), cleanNpc.id);
   }
 
   const relationships: WorldRelationship[] = [];
@@ -318,29 +454,20 @@ export function syncWorldEntitiesFromRoster(
 
   for (const sheet of sheets) {
     for (const link of sheet.data.links) {
-      const normalized = link.entityName.trim().toLowerCase();
-      if (!normalized) continue;
+      const targetId = resolveOrCreateNpcId(link, sheet.data, npcById, npcIdByName, nowIso);
+      if (!targetId) continue;
 
-      const prev = npcMap.get(normalized);
-      const linkedIds = new Set(prev?.linkedCharacterIds ?? []);
-      linkedIds.add(sheet.data.id);
-
-      npcMap.set(normalized, {
-        id: prev?.id ?? `npc-${normalized.replace(/[^a-z0-9]+/g, '-')}`,
-        name: link.entityName.trim(),
-        role: link.role.trim() || prev?.role || '',
-        faction: link.faction.trim() || prev?.faction || '',
-        location: link.location.trim() || prev?.location || sheet.data.hometown,
-        linkedCharacterIds: [...linkedIds],
-        notes: link.notes.trim() || prev?.notes || '',
-        updatedAt: nowIso,
-      });
+      const npc = npcById.get(targetId);
+      if (npc && !npc.linkedCharacterIds.includes(sheet.data.id)) {
+        npc.linkedCharacterIds = [...npc.linkedCharacterIds, sheet.data.id];
+      }
 
       relationships.push({
         id: `rel-${sheet.data.id}-${link.id}`,
         fromCharacterId: sheet.data.id,
         fromCharacterName: sheet.data.name,
-        toEntityName: link.entityName.trim(),
+        toNpcId: targetId,
+        toEntityName: npc?.name ?? link.entityName.trim(),
         kind: link.relationKind,
         notes: link.notes.trim(),
       });
@@ -348,7 +475,59 @@ export function syncWorldEntitiesFromRoster(
   }
 
   return {
-    npcs: [...npcMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    npcs: [...npcById.values()].sort((a, b) => a.name.localeCompare(b.name)),
     relationships,
   };
+}
+
+function resolveOrCreateNpcId(
+  link: CharacterNpcLink,
+  sheet: CharacterSheetData,
+  npcById: Map<string, WorldNpcEntity>,
+  npcIdByName: Map<string, string>,
+  nowIso: string,
+): string | null {
+  if (link.npcId && npcById.has(link.npcId)) {
+    return link.npcId;
+  }
+  const normalizedName = link.entityName.trim().toLowerCase();
+  if (!normalizedName) return null;
+
+  const existingId = npcIdByName.get(normalizedName);
+  if (existingId) {
+    return existingId;
+  }
+
+  const newId = `npc-${normalizedName.replace(/[^a-z0-9]+/g, '-')}-${Math.random().toString(36).slice(2, 5)}`;
+  npcById.set(newId, {
+    id: newId,
+    name: link.entityName.trim(),
+    role: link.role.trim(),
+    faction: link.faction.trim(),
+    kingdom: link.kingdom.trim(),
+    domain: link.domain.trim(),
+    location: link.location.trim() || sheet.hometown,
+    disposition: 'neutral',
+    status: 'alive',
+    traits: '',
+    tags: [],
+    linkedCharacterIds: [],
+    notes: link.notes.trim(),
+    gmSecrets: '',
+    updatedAt: nowIso,
+  });
+  npcIdByName.set(normalizedName, newId);
+  return newId;
+}
+
+export function getSheetLevel(sheet: CharacterSheetData): number {
+  return sheet.vitals.level?.current ?? 1;
+}
+
+export function getSheetProficiencyBonus(sheet: CharacterSheetData): number {
+  if (sheet.vitals.proficiencyBonus) {
+    return sheet.vitals.proficiencyBonus.current;
+  }
+  const level = getSheetLevel(sheet);
+  return Math.max(2, Math.floor((level - 1) / 4) + 2);
 }

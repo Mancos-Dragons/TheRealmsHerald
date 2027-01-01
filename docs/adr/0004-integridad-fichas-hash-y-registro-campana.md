@@ -1,37 +1,39 @@
-# ADR-0004: Integridad de Fichas de Personaje por Cadena de Hash (Previo/Posterior) y Registro General de Campaña
+# ADR-0004: Control de Fichas por Código Rotativo del DM, Plantillas Bautizadas y Directorio de PNJs
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado (reemplaza la propuesta inicial de hash SHA-256 de contenido)
 - **Fecha:** 2027-01-01
 - **Autores:** Arquitectura de Software y Seguridad / Mancos&Dragons
 
 ## Contexto
 
-Para que el Dungeon Master pueda importar y actualizar fichas de personaje (`.sheet.json`) entre sesiones sin riesgo de sobrescribir cambios intermedios ni perder coherencia narrativa, se requiere un mecanismo verificable que detecte:
+En sesiones reales de rol, el Dungeon Master necesita recibir archivos `.sheet.json` de sus jugadores y verificar dos aspectos operativos críticos antes de sobrescribir la campaña:
 
-1. **Manipulación o corrupción del archivo** (integridad de contenido).
-2. **Saltos o versiones desfasadas** cuando el DM olvidó cargar una actualización intermedia o alguien editó una copia obsoleta de la ficha.
-3. **Sincronización unificada de campaña:** cada ficha contiene información clave (PNJs vinculados, roles, facciones, ubicaciones y relaciones) que debe alimentar el registro general de la campaña para consumo de *Susurros de Taberna*, *La Voz del Conejo* y futuras herramientas de Oleadas 2–3.
+1. **Control de sincronización entre cargas (sin hashear el contenido):** el DM no desea un hash criptográfico del JSON completo, sino un **código de seguridad emitido y rotado por el DM** (`previousSecurityCode → currentSecurityCode`) que garantice que el jugador partió de la última ficha cargada por el DM y que no hubo modificaciones fuera de control ni saltos de versión.
+2. **Fichas completas y multisistema con plantillas personalizadas bautizadas:** la ficha debe modelar atributos completos (Fuerza, Destreza, Constitución, etc. con modificadores), valores vitales, tiradas de salvación y competencias, además de permitir crear plantillas personalizadas para sistemas de rol no contemplados. Toda plantilla custom debe tener un **nombre único** para verificar compatibilidad antes de cargar cualquier archivo.
+3. **Directorio dedicado de PNJs precargados:** los vínculos de un personaje no deben escribirse a mano cada vez; deben seleccionarse desde un catálogo de PNJs de campaña precargados y buscables por facción, reino, dominio, rol o nombre, gestionado en una herramienta dedicada (*Caras en la Multitud*).
 
 ## Decisión
 
-### 1. Cadena de Integridad SHA-256 (`previousHash → currentHash`)
-- Cada ficha almacenada (`StoredCharacterSheet`) lleva un número de revisión monótono (`revision: 1, 2, ...`), el hash SHA-256 de la revisión inmediatamente anterior (`previousHash`, `null` solo en revisión 1) y el hash SHA-256 actual (`currentHash`).
-- El hash se calcula sobre una serialización JSON canónica (claves ordenadas lexicográficamente) de `{ revision, previousHash, sheet }` mediante Web Crypto API (`crypto.subtle.digest('SHA-256')`).
-- Para verificación humana rápida se expone un código corto derivado (`TRH-XXXX-XXXX-XXXX`), conservando siempre el digest completo de 64 caracteres hexadecimales para validación criptográfica.
+### 1. Código de Seguridad Rotativo del DM (`TRH-XXXX-XXXX`)
+- Cada ficha almacenada (`StoredCharacterSheet`) mantiene `syncVersion`, `previousSecurityCode` (código de la carga anterior, `null` en creación) y `currentSecurityCode` (código activo generado mediante `crypto.getRandomValues` con alfabeto legible sin caracteres ambiguos `0/O/1/I`).
+- Al exportar un archivo `.sheet.json` (`schemaVersion: 2`), el sobre incluye `securityCode` (el código activo del DM) y `previousSecurityCode`.
+- Al importar en modo **Actualizar personaje existente**, se compara `archivo.securityCode` contra `campaña.currentSecurityCode`:
+  - **Coincidencia exacta (`valid_update`):** la ficha se actualiza, `previousSecurityCode` recibe el código anterior y se emite un nuevo `currentSecurityCode` para la próxima sesión.
+  - **Coincidencia con código previo (`stale_code`):** alerta que el jugador envió una copia de una versión anterior y faltó sincronizar la última carga del DM.
+  - **Código distinto (`code_mismatch`):** alerta de modificación externa o copia fuera de sincronización, bloqueando la sobrescritura automática y requiriendo decisión explícita auditada en `codeHistory` y `ActionLog`.
 
-### 2. Reglas de Verificación en Importación (ISO/IEC 27001)
-Al importar un archivo `.sheet.json` (pasando previamente por `parseSafeJson()` con límite de tamaño y defensa anti-*Prototype Pollution* + esquema Zod estricto):
-1. **Control de integridad (`currentHash`):** si el hash recalculado no coincide con `currentHash`, el archivo se rechaza como **alterado o corrupto** (`tampered`).
-2. **Control de continuidad (`previousHash` y `revision`):**
-   - Si el personaje ya existe en la campaña, se exige `incoming.previousHash === stored.currentHash` y `incoming.revision === stored.revision + 1` (`valid_update`).
-   - Si `incoming.currentHash === stored.currentHash`, se informa que la ficha ya está actualizada (`duplicate`).
-   - Si la cadena no coincide (`chain_mismatch`), se bloquea la sobrescritura automática, se muestran los códigos previo esperado y recibido, y solo se permite una reconciliación manual explícita que queda registrada en el `ActionLog` de la campaña.
+### 2. Verificación Previa de Compatibilidad y Modo Obligatorio (`new` vs `update`)
+- Todo flujo de importación obliga al DM a declarar previamente:
+  1. Si la carga corresponde a un **Personaje nuevo** o a **Actualizar personaje existente**.
+  2. La **plantilla / sistema esperado** (bloqueada automáticamente a la plantilla del PJ destino cuando se actualiza; elegible entre oficiales `D&D 5ª Edición`, `Pathfinder 2ª Edición`, `Sistema Narrativo Universal` o cualquier plantilla custom bautizada cuando es un personaje nuevo).
+- Antes de aplicar ningún cambio (y tras `parseSafeJson()` con límite de 10 MB y defensa anti-*Prototype Pollution* + esquema Zod estricto), `validateTemplateCompatibility()` comprueba coincidencia de `template.id`, `template.name` y claves de atributos/vitales esperadas. Si hay incompatibilidad (`incompatible_template`), la carga se **bloquea por completo**.
 
-### 3. Sincronización con el Registro General de Campaña (`worldEntities`)
-- Toda creación o actualización aprobada de una ficha sincroniza automáticamente sus PNJs vinculados, roles, facciones, ubicaciones y relaciones hacia `campaign.worldEntities`, emite el evento tipado `character.synced` en `EventBus` y registra un asiento en `ActionLog`.
-- Las notas privadas del DM (`dmNotes`) permanecen excluidas del `PlayerProjectionDTO` en Segunda Pantalla.
+### 3. Herramienta Dedicada de PNJs (*Caras en la Multitud*) y Registro Compartido
+- Se activa el módulo independiente `src/modules/npcs/` respetando el aislamiento estricto de módulos (comunicación exclusiva mediante `campaign.worldEntities` y `EventBus` con el evento `npc.updated`).
+- Cada campaña nueva precarga PNJs sintéticos distribuidos por **reino, dominio, facción y ubicación**, con notas públicas proyectables y secretos privados del DM (`gmSecrets`) excluidos de `PlayerProjectionDTO`.
+- *Gestor de Fichas* enlaza personajes directamente contra estos PNJs precargados usando filtros por reino, dominio, facción y búsqueda insensible a acentos.
 
 ## Consecuencias
 
-- **Positivas:** Prevención determinista de pérdida de actualizaciones entre sesiones, detección inmediata de archivos manipulados y una fuente única de verdad de personajes/PNJs/relaciones compartida por toda la suite.
-- **Negativas / Trade-offs:** Exige que las actualizaciones externas partan del último `.sheet.json` exportado por el DM (o pasen por el flujo explícito de reconciliación manual auditada).
+- **Positivas:** Flujo de mesa transparente y comprensible para DMs y jugadores, protección determinista contra importaciones incompatibles de otros sistemas y reutilización inmediata de PNJs en *Gestor de Fichas*, *Susurros de Taberna* y *La Voz del Conejo*.
+- **Trade-offs:** Requiere que el DM exporte o comparta el nuevo código/archivo tras cada actualización para mantener sincronizado el siguiente ciclo de sesión.

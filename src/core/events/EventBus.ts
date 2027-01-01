@@ -47,9 +47,19 @@ export interface DomainEventMap {
     readonly campaignId: string;
     readonly characterId: string;
     readonly characterName: string;
-    readonly revision: number;
-    readonly currentHash: string;
+    readonly templateName: string;
+    readonly syncVersion: number;
+    readonly securityCode: string;
     readonly mode: 'created' | 'updated' | 'imported' | 'reconciled';
+  };
+  'npc.updated': {
+    readonly campaignId: string;
+    readonly npcId: string;
+    readonly npcName: string;
+    readonly faction: string;
+    readonly kingdom: string;
+    readonly domain: string;
+    readonly action: 'created' | 'updated' | 'deleted' | 'preloaded';
   };
 }
 

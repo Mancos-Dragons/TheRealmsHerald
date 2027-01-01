@@ -28,6 +28,9 @@ export const LAZY_MODULES: Partial<
   characters: lazy(() => import('@modules/characters/CharactersModule')) as LazyExoticComponent<
     ComponentType<ActiveModuleSharedProps>
   >,
+  npcs: lazy(() => import('@modules/npcs/NpcsModule')) as LazyExoticComponent<
+    ComponentType<ActiveModuleSharedProps>
+  >,
 };
 
 export const LazyRulesGuidesModule = lazy(

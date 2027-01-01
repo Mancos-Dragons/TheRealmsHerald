@@ -1,33 +1,29 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
-  CheckCircle2,
-  Copy,
   Download,
-  History,
-  Link2,
-  MonitorPlay,
-  Plus,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
+  SlidersHorizontal,
   Upload,
   UserPlus,
   Users,
 } from 'lucide-react';
 import type { ActionLogEntry, Campaign } from '@core/campaign/schemas';
+import { createStarterCampaignNpcs } from '@core/characters/npcRegistry';
 import {
-  buildSignedEnvelope,
-  formatShortHashCode,
-  sealCharacterSheet,
+  buildCharacterSheetEnvelope,
+  createBlankCharacterForTemplate,
+  getSheetLevel,
+  saveCharacterWithRotatedCode,
   syncWorldEntitiesFromRoster,
-  verifyImportedSheetEnvelope,
-  type CharacterLink,
   type CharacterSheetData,
-  type RelationshipKind,
   type SheetImportVerification,
   type StoredCharacterSheet,
 } from '@core/characters/sheetIntegrity';
+import {
+  BUILT_IN_SHEET_TEMPLATES,
+  findSheetTemplate,
+  getAllSheetTemplates,
+  type SheetTemplate,
+} from '@core/characters/sheetTemplates';
 import { eventBus } from '@core/events/EventBus';
 import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
@@ -35,41 +31,15 @@ import { Modal } from '@shared/ui/Modal';
 import { SegmentedTabs } from '@shared/ui/SegmentedTabs';
 import { useToast } from '@shared/ui/ToastProvider';
 import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
+import { CharacterSheetEditor } from './CharacterSheetEditor';
+import { RELATION_LABELS } from './NpcLinkerPanel';
+import { SheetImportModal } from './SheetImportModal';
+import { SheetTemplateBuilderModal } from './SheetTemplateBuilderModal';
 
 export interface CharactersModuleProps {
   readonly campaign: Campaign;
   readonly locale: SupportedLocale;
   readonly onSaveCampaign: (updated: Campaign, sourceModule: string) => Promise<void>;
-}
-
-const RELATION_LABELS: Record<RelationshipKind, { es: string; en: string }> = {
-  ally: { es: 'Aliado', en: 'Ally' },
-  rival: { es: 'Rival', en: 'Rival' },
-  mentor: { es: 'Mentor', en: 'Mentor' },
-  family: { es: 'Familia', en: 'Family' },
-  patron: { es: 'Patrón', en: 'Patron' },
-  debt: { es: 'Deuda', en: 'Debt' },
-  faction: { es: 'Facción', en: 'Faction' },
-};
-
-function createBlankSheetDraft(): CharacterSheetData {
-  return {
-    id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name: '',
-    playerName: '',
-    system: 'dnd5e',
-    ancestry: '',
-    classRole: '',
-    level: 1,
-    armorClass: 13,
-    maxHp: 12,
-    hometown: '',
-    faction: '',
-    publicSummary: '',
-    dmNotes: '',
-    links: [],
-    stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-  };
 }
 
 export default function CharactersModule({
@@ -79,24 +49,28 @@ export default function CharactersModule({
 }: CharactersModuleProps) {
   const { notify } = useToast();
   const sheets = campaign.characters.sheets;
+  const customTemplates = campaign.characters.customTemplates;
   const worldEntities = campaign.worldEntities;
+  const allTemplates = useMemo(() => getAllSheetTemplates(customTemplates), [customTemplates]);
 
   const [activeTab, setActiveTab] = useState<'sheets' | 'world'>('sheets');
   const [selectedId, setSelectedId] = useState<string | null>(sheets[0]?.data.id ?? null);
-  const [draft, setDraft] = useState<CharacterSheetData>(() =>
-    sheets[0] ? structuredClone(sheets[0].data) : createBlankSheetDraft(),
-  );
-  const [newLinkName, setNewLinkName] = useState('');
-  const [newLinkRole, setNewLinkRole] = useState('');
-  const [newLinkFaction, setNewLinkFaction] = useState('');
-  const [newLinkLocation, setNewLinkLocation] = useState('');
-  const [newLinkKind, setNewLinkKind] = useState<RelationshipKind>('ally');
-  const [newLinkNotes, setNewLinkNotes] = useState('');
+  const [draft, setDraft] = useState<CharacterSheetData>(() => {
+    const firstSheet = sheets[0];
+    return firstSheet
+      ? structuredClone(firstSheet.data)
+      : createBlankCharacterForTemplate(BUILT_IN_SHEET_TEMPLATES[0]!);
+  });
 
-  const [importAudit, setImportAudit] = useState<SheetImportVerification | null>(null);
+  const [newSheetModalOpen, setNewSheetModalOpen] = useState(false);
+  const [newSheetTemplateId, setNewSheetTemplateId] = useState<string>('dnd5e');
+  const [builderModalOpen, setBuilderModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
 
   const selectedStored = sheets.find((item) => item.data.id === selectedId) ?? null;
+  const activeTemplate =
+    findSheetTemplate(draft.templateId, customTemplates) ?? BUILT_IN_SHEET_TEMPLATES[0]!;
 
   function selectSheet(stored: StoredCharacterSheet): void {
     setSelectedId(stored.data.id);
@@ -104,200 +78,255 @@ export default function CharactersModule({
     setActiveTab('sheets');
   }
 
-  function startNewSheet(): void {
+  function confirmStartNewSheet(): void {
+    const tpl = findSheetTemplate(newSheetTemplateId, customTemplates) ?? BUILT_IN_SHEET_TEMPLATES[0]!;
     setSelectedId(null);
-    setDraft(createBlankSheetDraft());
+    setDraft(createBlankCharacterForTemplate(tpl));
     setActiveTab('sheets');
+    setNewSheetModalOpen(false);
   }
 
-  async function persistRoster(
-    nextSheets: StoredCharacterSheet[],
-    logEntry: ActionLogEntry,
-    syncMeta: {
+  async function persistRoster(params: {
+    readonly nextSheets: StoredCharacterSheet[];
+    readonly nextCustomTemplates?: SheetTemplate[];
+    readonly logEntry: ActionLogEntry;
+    readonly syncMeta: {
       id: string;
       name: string;
-      revision: number;
-      hash: string;
+      templateName: string;
+      syncVersion: number;
+      securityCode: string;
       mode: 'created' | 'updated' | 'imported' | 'reconciled';
-    },
-  ): Promise<void> {
-    const nextWorld = syncWorldEntitiesFromRoster(nextSheets, worldEntities.npcs);
+    };
+  }): Promise<void> {
+    const nextWorld = syncWorldEntitiesFromRoster(params.nextSheets, worldEntities.npcs);
     await onSaveCampaign(
       {
         ...campaign,
-        characters: { sheets: nextSheets },
+        characters: {
+          sheets: params.nextSheets,
+          customTemplates: params.nextCustomTemplates ?? customTemplates,
+        },
         worldEntities: nextWorld,
-        actionLog: [logEntry, ...campaign.actionLog].slice(0, 500),
+        actionLog: [params.logEntry, ...campaign.actionLog].slice(0, 500),
       },
       'characters',
     );
     eventBus.emit('character.synced', {
       campaignId: campaign.id,
-      characterId: syncMeta.id,
-      characterName: syncMeta.name,
-      revision: syncMeta.revision,
-      currentHash: syncMeta.hash,
-      mode: syncMeta.mode,
+      characterId: params.syncMeta.id,
+      characterName: params.syncMeta.name,
+      templateName: params.syncMeta.templateName,
+      syncVersion: params.syncMeta.syncVersion,
+      securityCode: params.syncMeta.securityCode,
+      mode: params.syncMeta.mode,
     });
   }
 
   async function handleSaveDraft(event: React.FormEvent): Promise<void> {
     event.preventDefault();
-    if (!draft.name.trim()) {
+    const trimmedName = draft.name.trim();
+    if (!trimmedName) {
       notify(pickLocale(locale, 'Ingresa un nombre de personaje.', 'Enter a character name.'), 'error');
       return;
     }
 
     const previous = selectedStored;
-    const sealed = await sealCharacterSheet(
-      { ...draft, name: draft.name.trim() },
-      previous,
-      previous ? 'Edición del DM en mesa' : 'Creación inicial de ficha',
-    );
+    const saved = saveCharacterWithRotatedCode({
+      rawData: {
+        ...draft,
+        name: trimmedName,
+        templateId: activeTemplate.id,
+        templateName: activeTemplate.name,
+        templateVersion: activeTemplate.version,
+      },
+      existing: previous,
+      action: previous ? 'dm_edit' : 'created',
+      note: previous ? 'Actualización del DM en mesa' : 'Creación inicial de ficha',
+    });
 
     const nextSheets = previous
-      ? sheets.map((item) => (item.data.id === sealed.data.id ? sealed : item))
-      : [sealed, ...sheets];
+      ? sheets.map((item) => (item.data.id === saved.data.id ? saved : item))
+      : [saved, ...sheets];
 
-    await persistRoster(
+    await persistRoster({
       nextSheets,
-      {
+      logEntry: {
         id: `log-${Date.now()}`,
         sourceModule: 'characters',
         action: previous ? 'character.updated' : 'character.created',
-        summary: `Ficha "${sealed.data.name}" sellada (Rev #${sealed.revision} · ${formatShortHashCode(sealed.currentHash)}).`,
+        summary: `Ficha "${saved.data.name}" (${saved.data.templateName}) actualizada · Sync #${saved.syncVersion} · Código ${saved.currentSecurityCode}.`,
         impact: 'global',
-        timestamp: sealed.updatedAt,
+        timestamp: saved.updatedAt,
       },
-      {
-        id: sealed.data.id,
-        name: sealed.data.name,
-        revision: sealed.revision,
-        hash: sealed.currentHash,
+      syncMeta: {
+        id: saved.data.id,
+        name: saved.data.name,
+        templateName: saved.data.templateName,
+        syncVersion: saved.syncVersion,
+        securityCode: saved.currentSecurityCode,
         mode: previous ? 'updated' : 'created',
       },
-    );
+    });
 
-    setSelectedId(sealed.data.id);
-    setDraft(structuredClone(sealed.data));
+    setSelectedId(saved.data.id);
+    setDraft(structuredClone(saved.data));
     notify(
       pickLocale(
         locale,
-        `Ficha sellada · Rev #${sealed.revision} (${formatShortHashCode(sealed.currentHash)}) y sincronizada con la campaña.`,
-        `Sheet sealed · Rev #${sealed.revision} (${formatShortHashCode(sealed.currentHash)}) and synced to campaign.`,
+        `Ficha guardada · Nuevo código de control: ${saved.currentSecurityCode}.`,
+        `Sheet saved · New control code: ${saved.currentSecurityCode}.`,
       ),
       'success',
     );
   }
 
-  function handleAddLink(): void {
-    const trimmed = newLinkName.trim();
-    if (!trimmed) return;
-    const link: CharacterLink = {
-      id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-      entityName: trimmed,
-      role: newLinkRole.trim(),
-      faction: newLinkFaction.trim(),
-      location: newLinkLocation.trim(),
-      relationKind: newLinkKind,
-      notes: newLinkNotes.trim(),
-    };
-    setDraft((prev) => ({ ...prev, links: [...prev.links, link] }));
-    setNewLinkName('');
-    setNewLinkRole('');
-    setNewLinkFaction('');
-    setNewLinkLocation('');
-    setNewLinkNotes('');
+  async function handleCreateCustomTemplate(template: SheetTemplate): Promise<void> {
+    const nextCustomTemplates = [...customTemplates, template];
+    const nowIso = new Date().toISOString();
+    await onSaveCampaign(
+      {
+        ...campaign,
+        characters: { sheets, customTemplates: nextCustomTemplates },
+        actionLog: [
+          {
+            id: `log-${Date.now()}`,
+            sourceModule: 'characters',
+            action: 'template.created',
+            summary: `Plantilla personalizada "${template.name}" bautizada (${template.attributes.length} atributos, ${template.proficiencies.length} competencias).`,
+            impact: 'local',
+            timestamp: nowIso,
+          },
+          ...campaign.actionLog,
+        ].slice(0, 500),
+      },
+      'characters',
+    );
+    setNewSheetTemplateId(template.id);
+    notify(
+      pickLocale(
+        locale,
+        `Plantilla "${template.name}" creada y disponible para nuevas fichas e importaciones.`,
+        `Template "${template.name}" created and ready for new sheets and imports.`,
+      ),
+      'success',
+    );
   }
 
-  function handleExportSignedSheet(): void {
-    if (!selectedStored) {
-      notify(pickLocale(locale, 'Guarda primero la ficha para generar su código de seguridad.', 'Save the sheet first to seal its hash.'), 'info');
+  async function handleApplyImport(
+    verification: SheetImportVerification,
+    forceOverride: boolean,
+  ): Promise<void> {
+    if (verification.status === 'incompatible_template' || verification.status === 'target_not_found') {
       return;
     }
-    const envelope = buildSignedEnvelope(selectedStored);
+
+    const existing = verification.importMode === 'update' ? verification.targetSheet : null;
+    const incomingData: CharacterSheetData = {
+      ...verification.envelope.sheet,
+      id: existing ? existing.data.id : verification.envelope.sheet.id,
+      templateId: verification.expectedTemplate.id,
+      templateName: verification.expectedTemplate.name,
+      templateVersion: verification.expectedTemplate.version,
+    };
+
+    const stored = saveCharacterWithRotatedCode({
+      rawData: incomingData,
+      existing,
+      action: forceOverride ? 'forced_import' : 'verified_import',
+      note:
+        verification.importMode === 'new'
+          ? `Carga inicial de personaje nuevo (${verification.expectedTemplate.name})`
+          : forceOverride
+            ? `Actualización manual auditada (código recibido: ${verification.receivedSecurityCode})`
+            : `Actualización verificada con código ${verification.receivedSecurityCode}`,
+    });
+
+    const nextSheets = existing
+      ? sheets.map((item) => (item.data.id === stored.data.id ? stored : item))
+      : [stored, ...sheets];
+
+    await persistRoster({
+      nextSheets,
+      logEntry: {
+        id: `log-${Date.now()}`,
+        sourceModule: 'characters',
+        action: forceOverride ? 'character.reconciled' : 'character.imported',
+        summary:
+          verification.importMode === 'new'
+            ? `Personaje nuevo "${stored.data.name}" cargado (${stored.data.templateName}) · Código emitido: ${stored.currentSecurityCode}.`
+            : `Ficha "${stored.data.name}" actualizada (${forceOverride ? 'override auditado' : 'código verificado'}) · Nuevo código: ${stored.currentSecurityCode}.`,
+        impact: 'global',
+        timestamp: stored.updatedAt,
+      },
+      syncMeta: {
+        id: stored.data.id,
+        name: stored.data.name,
+        templateName: stored.data.templateName,
+        syncVersion: stored.syncVersion,
+        securityCode: stored.currentSecurityCode,
+        mode: forceOverride ? 'reconciled' : 'imported',
+      },
+    });
+
+    setSelectedId(stored.data.id);
+    setDraft(structuredClone(stored.data));
+    setActiveTab('sheets');
+    notify(
+      pickLocale(
+        locale,
+        `Ficha "${stored.data.name}" cargada · Nuevo código: ${stored.currentSecurityCode}.`,
+        `Sheet "${stored.data.name}" loaded · New code: ${stored.currentSecurityCode}.`,
+      ),
+      'success',
+    );
+  }
+
+  function handleExportSheet(): void {
+    if (!selectedStored) {
+      notify(
+        pickLocale(
+          locale,
+          'Guarda primero la ficha para emitir su código de control antes de exportar.',
+          'Save the sheet first to issue its control code before exporting.',
+        ),
+        'info',
+      );
+      return;
+    }
+
+    const tpl =
+      findSheetTemplate(selectedStored.data.templateId, customTemplates) ??
+      BUILT_IN_SHEET_TEMPLATES[0]!;
+    const envelope = buildCharacterSheetEnvelope(selectedStored, tpl);
     const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `${selectedStored.data.name.replace(/\s+/g, '_')}_rev${selectedStored.revision}.sheet.json`;
+    anchor.download = `${selectedStored.data.name.replace(/\s+/g, '_')}_sync${selectedStored.syncVersion}.sheet.json`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
 
-  async function handleFileImport(file: File | undefined): Promise<void> {
-    if (!file) return;
-    try {
-      const verification = await verifyImportedSheetEnvelope(await file.text(), sheets);
-      setImportAudit(verification);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Archivo .sheet.json inválido.', 'error');
-    }
-  }
-
-  async function applyVerifiedImport(forceReconcile: boolean): Promise<void> {
-    if (!importAudit || importAudit.status === 'tampered') return;
-    const { envelope, existingSheet } = importAudit;
+  async function handlePreloadStarterNpcs(): Promise<void> {
     const nowIso = new Date().toISOString();
+    const starter = createStarterCampaignNpcs(nowIso);
+    const existingNames = new Set(worldEntities.npcs.map((n) => n.name.trim().toLowerCase()));
+    const additions = starter.filter((n) => !existingNames.has(n.name.trim().toLowerCase()));
+    if (additions.length === 0) return;
 
-    const stored: StoredCharacterSheet = forceReconcile
-      ? await sealCharacterSheet(
-          envelope.sheet,
-          existingSheet,
-          `Reconciliación manual auditada desde Rev #${envelope.revision}`,
-        )
-      : {
-          data: envelope.sheet,
-          revision: envelope.revision,
-          previousHash: envelope.previousHash,
-          currentHash: envelope.currentHash,
-          hashHistory: [
-            {
-              revision: envelope.revision,
-              previousHash: envelope.previousHash,
-              currentHash: envelope.currentHash,
-              updatedAt: nowIso,
-              note: 'Importación con cadena de hash verificada',
-            },
-            ...(existingSheet?.hashHistory ?? []),
-          ].slice(0, 100),
-          updatedAt: nowIso,
-        };
-
-    const nextSheets = existingSheet
-      ? sheets.map((item) => (item.data.id === stored.data.id ? stored : item))
-      : [stored, ...sheets];
-
-    await persistRoster(
-      nextSheets,
+    await onSaveCampaign(
       {
-        id: `log-${Date.now()}`,
-        sourceModule: 'characters',
-        action: forceReconcile ? 'character.reconciled' : 'character.imported',
-        summary: forceReconcile
-          ? `Reconciliación manual de "${stored.data.name}" → Rev #${stored.revision} (${formatShortHashCode(stored.currentHash)}).`
-          : `Ficha "${stored.data.name}" importada con integridad verificada (Rev #${stored.revision}).`,
-        impact: 'global',
-        timestamp: nowIso,
+        ...campaign,
+        worldEntities: {
+          ...worldEntities,
+          npcs: [...worldEntities.npcs, ...additions].sort((a, b) => a.name.localeCompare(b.name)),
+        },
       },
-      {
-        id: stored.data.id,
-        name: stored.data.name,
-        revision: stored.revision,
-        hash: stored.currentHash,
-        mode: forceReconcile ? 'reconciled' : 'imported',
-      },
+      'characters',
     );
-
-    setImportAudit(null);
-    setSelectedId(stored.data.id);
-    setDraft(structuredClone(stored.data));
     notify(
-      pickLocale(
-        locale,
-        'Ficha aplicada y sincronizada con los PNJs y relaciones de la campaña.',
-        'Sheet applied and synced to campaign NPCs and relationships.',
-      ),
+      pickLocale(locale, `${additions.length} PNJs base precargados.`, `${additions.length} starter NPCs loaded.`),
       'success',
     );
   }
@@ -308,7 +337,7 @@ export default function CharactersModule({
       campaignId: campaign.id,
       kind: 'document',
       title: draft.name,
-      subtitle: `${draft.ancestry} ${draft.classRole} · Nv. ${draft.level} · ${draft.hometown}`,
+      subtitle: `${draft.ancestry} ${draft.classRole} · Nv. ${getSheetLevel(draft)} · ${draft.templateName}`,
       rawBody: draft.publicSummary || 'Sin descripción pública.',
       themeClass: 'texture-clean font-royal',
     });
@@ -318,7 +347,7 @@ export default function CharactersModule({
     );
   }
 
-  async function copyHash(code: string): Promise<void> {
+  async function handleCopyCode(code: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(code);
       notify(`Código copiado: ${code}`, 'info');
@@ -336,7 +365,7 @@ export default function CharactersModule({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono-tech text-[11px] tracking-wider text-[var(--ui-accent)] uppercase">
-                  {pickLocale(locale, 'Integridad SHA-256 · Campaña', 'SHA-256 Integrity · Campaign')}
+                  {pickLocale(locale, 'Código DM · Multisistema', 'DM Code · Multi-System')}
                 </span>
                 <h1 className="font-display text-lg font-bold text-[var(--ui-text)]">
                   {pickLocale(locale, 'Gestor de Fichas', 'Character Sheets')}
@@ -344,7 +373,7 @@ export default function CharactersModule({
               </div>
               <button
                 type="button"
-                onClick={startNewSheet}
+                onClick={() => setNewSheetModalOpen(true)}
                 className="btn-slate inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium"
               >
                 <UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -365,12 +394,25 @@ export default function CharactersModule({
         }
         sidebarBody={
           <div className="space-y-3">
+            <button
+              type="button"
+              onClick={() => setBuilderModalOpen(true)}
+              className="btn-slate flex w-full items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--ui-accent)]" strokeWidth={1.75} />
+              {pickLocale(
+                locale,
+                `Plantillas custom (${customTemplates.length})`,
+                `Custom templates (${customTemplates.length})`,
+              )}
+            </button>
+
             {sheets.length === 0 ? (
               <p className="text-xs leading-relaxed text-[var(--ui-text-muted)]">
                 {pickLocale(
                   locale,
-                  'Crea una ficha o importa un archivo .sheet.json firmado para alimentar el registro general de tu campaña.',
-                  'Create a sheet or import a signed .sheet.json file to feed your campaign registry.',
+                  'Crea una ficha (D&D 5e, PF2e, Narrativo o Custom bautizada) o importa un .sheet.json validado.',
+                  'Create a sheet (5e, PF2e, Narrative, or Custom) or import a validated .sheet.json.',
                 )}
               </p>
             ) : (
@@ -393,14 +435,14 @@ export default function CharactersModule({
                             {stored.data.name}
                           </span>
                           <span className="font-mono-tech shrink-0 text-[10px] text-[var(--ui-accent)]">
-                            Rev #{stored.revision}
+                            Sync #{stored.syncVersion}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[var(--ui-text-secondary)]">
-                          {stored.data.classRole || 'Aventurero'} · Nv. {stored.data.level}
+                        <div className="mt-0.5 truncate text-[11px] text-[var(--ui-text-secondary)]">
+                          {stored.data.classRole || 'Aventurero'} · Nv. {getSheetLevel(stored.data)} · {stored.data.templateName}
                         </div>
                         <div className="font-mono-tech mt-1 truncate text-[10px] text-[var(--ui-text-muted)]">
-                          {formatShortHashCode(stored.currentHash)}
+                          {stored.currentSecurityCode}
                         </div>
                       </button>
                     </li>
@@ -412,26 +454,21 @@ export default function CharactersModule({
         }
         sidebarFooter={
           <div className="grid grid-cols-2 gap-2 p-3.5">
-            <label className="btn-slate flex cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium">
-              <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {pickLocale(locale, 'Importar (.sheet)', 'Import (.sheet)')}
-              <input
-                type="file"
-                accept=".json,application/json"
-                className="hidden"
-                onChange={(e) => {
-                  void handleFileImport(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-            </label>
             <button
               type="button"
-              onClick={handleExportSignedSheet}
+              onClick={() => setImportModalOpen(true)}
+              className="btn-slate inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium"
+            >
+              <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {pickLocale(locale, 'Importar (.sheet)', 'Import (.sheet)')}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportSheet}
               className="btn-brass inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {pickLocale(locale, 'Exportar sellada', 'Export signed')}
+              {pickLocale(locale, 'Exportar con código', 'Export coded')}
             </button>
           </div>
         }
@@ -443,53 +480,40 @@ export default function CharactersModule({
                   <div className="flex items-center gap-2 text-[var(--ui-accent)]">
                     <Users className="h-4 w-4" strokeWidth={1.75} />
                     <span className="font-mono-tech text-xs uppercase">
-                      {pickLocale(locale, 'Fuente compartida para toda la suite', 'Shared across all suite tools')}
+                      {pickLocale(locale, 'Sincronizado con Caras en la Multitud', 'Synced with Faces in the Crowd')}
                     </span>
                   </div>
                   <h2 className="font-display mt-1 text-xl font-bold text-[var(--ui-text)]">
-                    {pickLocale(locale, 'Registro General de PNJs y Relaciones', 'Campaign NPC & Relationship Registry')}
+                    {pickLocale(locale, 'Red de PNJs y Vínculos de Campaña', 'Campaign NPC & Relationship Web')}
                   </h2>
-                  <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">
-                    {pickLocale(
-                      locale,
-                      'Se actualiza automáticamente al sellar o importar fichas. Ya está conectado con Susurros de Taberna y alimentará las herramientas de Oleadas 2–3.',
-                      'Auto-synced whenever sheets are sealed or imported. Connected to Tavern Whispers and future Wave 2–3 tools.',
-                    )}
-                  </p>
                 </header>
 
-                {worldEntities.npcs.length === 0 ? (
-                  <div className="surface-raised rounded-md p-8 text-center text-xs text-[var(--ui-text-muted)]">
-                    {pickLocale(
-                      locale,
-                      'Añade PNJs o vínculos en una ficha de personaje para poblar automáticamente la red de campaña.',
-                      'Add NPCs or links inside any character sheet to populate the campaign web automatically.',
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {worldEntities.npcs.map((npc) => {
-                      const rels = worldEntities.relationships.filter(
-                        (rel) => rel.toEntityName.toLowerCase() === npc.name.toLowerCase(),
-                      );
-                      return (
-                        <article key={npc.id} className="surface-raised rounded-md p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <h3 className="font-display text-sm font-bold text-[var(--ui-text)]">
-                                {npc.name}
-                              </h3>
-                              <p className="text-xs text-[var(--ui-accent)]">
-                                {[npc.role, npc.faction, npc.location].filter(Boolean).join(' · ') || 'Entidad de campaña'}
-                              </p>
-                            </div>
-                            <span className="font-mono-tech rounded border border-[var(--ui-border)] bg-[var(--ui-input)] px-2 py-0.5 text-[10px] text-[var(--ui-text-muted)]">
-                              {npc.linkedCharacterIds.length} PJ
-                            </span>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {worldEntities.npcs.map((npc) => {
+                    const rels = worldEntities.relationships.filter(
+                      (rel) =>
+                        rel.toNpcId === npc.id ||
+                        rel.toEntityName.toLowerCase() === npc.name.toLowerCase(),
+                    );
+                    return (
+                      <article key={npc.id} className="surface-raised rounded-md p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="font-display text-sm font-bold text-[var(--ui-text)]">
+                              {npc.name}
+                            </h3>
+                            <p className="text-xs text-[var(--ui-accent)]">
+                              {[npc.role, npc.faction].filter(Boolean).join(' · ') || 'Entidad de campaña'}
+                            </p>
+                            <p className="text-[11px] text-[var(--ui-text-muted)]">
+                              {[npc.kingdom, npc.domain, npc.location].filter(Boolean).join(' / ')}
+                            </p>
                           </div>
-                          {npc.notes && (
-                            <p className="mt-2 text-xs text-[var(--ui-text-secondary)]">{npc.notes}</p>
-                          )}
+                          <span className="font-mono-tech rounded border border-[var(--ui-border)] bg-[var(--ui-input)] px-2 py-0.5 text-[10px] text-[var(--ui-text-muted)]">
+                            {npc.linkedCharacterIds.length} PJ
+                          </span>
+                        </div>
+                        {rels.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--ui-border)] pt-2.5">
                             {rels.map((rel) => (
                               <span
@@ -500,484 +524,142 @@ export default function CharactersModule({
                               </span>
                             ))}
                           </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
-              <form onSubmit={(e) => void handleSaveDraft(e)} className="mx-auto max-w-4xl space-y-5">
-                {/* Cryptographic Previous / Current Hash Chain Strip */}
-                <section className="surface-raised rounded-md p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 text-[var(--ui-success)]" strokeWidth={1.75} />
-                      <span className="text-xs font-semibold text-[var(--ui-text)]">
-                        {pickLocale(locale, 'Cadena de Integridad (Hash Previo → Posterior)', 'Integrity Chain (Previous → Current Hash)')}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {selectedStored && (
-                        <button
-                          type="button"
-                          onClick={() => setHistoryModalOpen(true)}
-                          className="btn-slate inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px]"
-                        >
-                          <History className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          Rev #{selectedStored.revision} ({selectedStored.hashHistory.length})
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleProjectPublicSheet}
-                        className="btn-slate inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px]"
-                      >
-                        <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        {pickLocale(locale, 'Proyectar público', 'Project public')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                    <div className="surface-recessed flex items-center justify-between rounded px-3 py-2">
-                      <div>
-                        <span className="block font-mono-tech text-[10px] text-[var(--ui-text-muted)] uppercase">
-                          Código previo (previousHash)
-                        </span>
-                        <span className="font-mono-tech text-xs text-[var(--ui-text-secondary)]">
-                          {selectedStored ? formatShortHashCode(selectedStored.previousHash) : 'SIN SELLAR'}
-                        </span>
-                      </div>
-                      {selectedStored?.previousHash && (
-                        <button
-                          type="button"
-                          onClick={() => void copyHash(formatShortHashCode(selectedStored.previousHash))}
-                          className="text-[var(--ui-text-muted)] hover:text-[var(--ui-accent)]"
-                          aria-label="Copiar código previo"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="surface-recessed flex items-center justify-between rounded px-3 py-2">
-                      <div>
-                        <span className="block font-mono-tech text-[10px] text-[var(--ui-accent)] uppercase">
-                          Código actual (currentHash)
-                        </span>
-                        <span className="font-mono-tech text-xs font-semibold text-[var(--ui-text)]">
-                          {selectedStored ? formatShortHashCode(selectedStored.currentHash) : 'PENDIENTE DE GUARDAR'}
-                        </span>
-                      </div>
-                      {selectedStored && (
-                        <button
-                          type="button"
-                          onClick={() => void copyHash(formatShortHashCode(selectedStored.currentHash))}
-                          className="text-[var(--ui-text-muted)] hover:text-[var(--ui-accent)]"
-                          aria-label="Copiar código actual"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </section>
-
-                {/* Identity & Core Stats */}
-                <section className="surface-raised space-y-4 rounded-md p-5">
-                  <h2 className="font-display text-base font-bold text-[var(--ui-text)]">
-                    {pickLocale(locale, 'Datos del Personaje', 'Character Profile')}
-                  </h2>
-
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <div>
-                      <label htmlFor="pc-name" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Nombre del PJ *
-                      </label>
-                      <input
-                        id="pc-name"
-                        type="text"
-                        required
-                        value={draft.name}
-                        onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
-                        placeholder="Ej: Lyra Vientoplata"
-                        className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-player" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Jugador
-                      </label>
-                      <input
-                        id="pc-player"
-                        type="text"
-                        value={draft.playerName}
-                        onChange={(e) => setDraft((p) => ({ ...p, playerName: e.target.value }))}
-                        placeholder="Nombre en mesa"
-                        className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-class" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Clase / Rol
-                      </label>
-                      <input
-                        id="pc-class"
-                        type="text"
-                        value={draft.classRole}
-                        onChange={(e) => setDraft((p) => ({ ...p, classRole: e.target.value }))}
-                        placeholder="Ej: Pícara / Exploradora"
-                        className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                    <div>
-                      <label htmlFor="pc-ancestry" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Linaje / Especie
-                      </label>
-                      <input
-                        id="pc-ancestry"
-                        type="text"
-                        value={draft.ancestry}
-                        onChange={(e) => setDraft((p) => ({ ...p, ancestry: e.target.value }))}
-                        className="surface-recessed w-full rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-town" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Origen / Ciudad
-                      </label>
-                      <input
-                        id="pc-town"
-                        type="text"
-                        value={draft.hometown}
-                        onChange={(e) => setDraft((p) => ({ ...p, hometown: e.target.value }))}
-                        className="surface-recessed w-full rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-level" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Nivel
-                      </label>
-                      <input
-                        id="pc-level"
-                        type="number"
-                        min={1}
-                        max={30}
-                        value={draft.level}
-                        onChange={(e) => setDraft((p) => ({ ...p, level: Number(e.target.value) || 1 }))}
-                        className="surface-recessed font-mono-tech w-full rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-ac" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        CA
-                      </label>
-                      <input
-                        id="pc-ac"
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={draft.armorClass}
-                        onChange={(e) => setDraft((p) => ({ ...p, armorClass: Number(e.target.value) || 10 }))}
-                        className="surface-recessed font-mono-tech w-full rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-hp" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        PG Máx.
-                      </label>
-                      <input
-                        id="pc-hp"
-                        type="number"
-                        min={1}
-                        max={9999}
-                        value={draft.maxHp}
-                        onChange={(e) => setDraft((p) => ({ ...p, maxHp: Number(e.target.value) || 10 }))}
-                        className="surface-recessed font-mono-tech w-full rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div>
-                      <label htmlFor="pc-public" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                        Resumen público (proyectable)
-                      </label>
-                      <textarea
-                        id="pc-public"
-                        rows={3}
-                        value={draft.publicSummary}
-                        onChange={(e) => setDraft((p) => ({ ...p, publicSummary: e.target.value }))}
-                        className="surface-recessed w-full rounded px-3 py-2 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="pc-dm" className="mb-1 block text-xs text-[var(--ui-accent)]">
-                        Notas privadas del DM (nunca proyectadas)
-                      </label>
-                      <textarea
-                        id="pc-dm"
-                        rows={3}
-                        value={draft.dmNotes}
-                        onChange={(e) => setDraft((p) => ({ ...p, dmNotes: e.target.value }))}
-                        className="surface-recessed w-full rounded px-3 py-2 text-xs text-[var(--ui-text)]"
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                {/* Linked Important NPCs, Roles & Relationships */}
-                <section className="surface-raised space-y-3 rounded-md p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[var(--ui-text)]">
-                      <Link2 className="h-4 w-4 text-[var(--ui-accent)]" strokeWidth={1.75} />
-                      {pickLocale(locale, 'PNJs Importantes, Roles y Relaciones', 'Important NPCs, Roles & Relationships')}
-                    </span>
-                    <span className="font-mono-tech text-xs text-[var(--ui-text-muted)]">
-                      {draft.links.length} vínculos
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2 md:grid-cols-5">
-                    <input
-                      type="text"
-                      value={newLinkName}
-                      onChange={(e) => setNewLinkName(e.target.value)}
-                      placeholder="Nombre PNJ *"
-                      className="surface-recessed rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                    />
-                    <input
-                      type="text"
-                      value={newLinkRole}
-                      onChange={(e) => setNewLinkRole(e.target.value)}
-                      placeholder="Rol (ej. Capitán)"
-                      className="surface-recessed rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                    />
-                    <input
-                      type="text"
-                      value={newLinkFaction}
-                      onChange={(e) => setNewLinkFaction(e.target.value)}
-                      placeholder="Facción"
-                      className="surface-recessed rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                    />
-                    <input
-                      type="text"
-                      value={newLinkLocation}
-                      onChange={(e) => setNewLinkLocation(e.target.value)}
-                      placeholder="Lugar"
-                      className="surface-recessed rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                    />
-                    <select
-                      aria-label="Tipo de relación"
-                      value={newLinkKind}
-                      onChange={(e) => setNewLinkKind(e.target.value as RelationshipKind)}
-                      className="surface-recessed rounded px-2 py-1.5 text-xs text-[var(--ui-text)]"
-                    >
-                      {(Object.keys(RELATION_LABELS) as RelationshipKind[]).map((key) => (
-                        <option key={key} value={key}>
-                          {RELATION_LABELS[key][locale]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newLinkNotes}
-                      onChange={(e) => setNewLinkNotes(e.target.value)}
-                      placeholder="Contexto de la relación (ej. Le debe un favor tras el asedio)..."
-                      className="surface-recessed flex-1 rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddLink}
-                      className="btn-slate inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs font-semibold"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Vincular
-                    </button>
-                  </div>
-
-                  {draft.links.length > 0 && (
-                    <ul className="surface-recessed divide-y divide-[var(--ui-border)] rounded">
-                      {draft.links.map((link) => (
-                        <li key={link.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                          <div>
-                            <span className="font-semibold text-[var(--ui-text)]">{link.entityName}</span>
-                            <span className="ml-2 text-[var(--ui-accent)]">
-                              [{RELATION_LABELS[link.relationKind][locale]}]
-                            </span>
-                            <span className="ml-2 text-[var(--ui-text-muted)]">
-                              {[link.role, link.faction, link.location].filter(Boolean).join(' · ')}
-                            </span>
-                            {link.notes && (
-                              <p className="mt-0.5 text-[11px] text-[var(--ui-text-secondary)]">
-                                {link.notes}
-                              </p>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraft((p) => ({
-                                ...p,
-                                links: p.links.filter((item) => item.id !== link.id),
-                              }))
-                            }
-                            className="text-[var(--ui-text-muted)] hover:text-[var(--ui-danger)]"
-                            aria-label={`Quitar vínculo con ${link.entityName}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="btn-brass rounded px-5 py-2.5 text-xs font-semibold tracking-wide uppercase"
-                  >
-                    {selectedStored
-                      ? pickLocale(locale, 'Sellar nueva revisión y sincronizar campaña', 'Seal next revision & sync campaign')
-                      : pickLocale(locale, 'Crear ficha (Rev #1) y sincronizar', 'Create sheet (Rev #1) & sync')}
-                  </button>
-                </div>
-              </form>
+              <CharacterSheetEditor
+                draft={draft}
+                template={activeTemplate}
+                stored={selectedStored}
+                availableNpcs={worldEntities.npcs}
+                locale={locale}
+                onChangeDraft={setDraft}
+                onSave={(e) => void handleSaveDraft(e)}
+                onCopyCode={(code) => void handleCopyCode(code)}
+                onOpenHistory={() => setHistoryModalOpen(true)}
+                onProjectPublic={handleProjectPublicSheet}
+                onPreloadStarterNpcs={() => void handlePreloadStarterNpcs()}
+              />
             )}
           </div>
         }
       />
 
-      {/* Hash Chain Import Verification Modal */}
+      {/* New Character Modal (choose template) */}
       <Modal
-        open={importAudit !== null}
-        title={pickLocale(locale, 'Auditoría de Integridad de Ficha', 'Sheet Integrity Audit')}
-        subtitle={importAudit ? `${importAudit.envelope.sheet.name} · Rev #${importAudit.envelope.revision}` : undefined}
-        size="md"
-        onClose={() => setImportAudit(null)}
-        footer={
-          importAudit ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setImportAudit(null)}
-                className="btn-slate rounded px-3.5 py-1.5 text-xs"
-              >
-                Cancelar
-              </button>
-              {(importAudit.status === 'valid_new' || importAudit.status === 'valid_update') && (
-                <button
-                  type="button"
-                  onClick={() => void applyVerifiedImport(false)}
-                  className="btn-brass rounded px-4 py-1.5 text-xs font-semibold"
-                >
-                  Aplicar y sincronizar campaña
-                </button>
-              )}
-              {(importAudit.status === 'chain_mismatch' || importAudit.status === 'untracked_revision') && (
-                <button
-                  type="button"
-                  onClick={() => void applyVerifiedImport(true)}
-                  className="rounded border border-[var(--ui-danger)] bg-[var(--ui-danger)]/15 px-4 py-1.5 text-xs font-semibold text-[var(--ui-danger)] hover:bg-[var(--ui-danger)] hover:text-white"
-                >
-                  Reconciliar manualmente (auditado)
-                </button>
-              )}
-            </>
-          ) : undefined
-        }
-      >
-        {importAudit && (
-          <div className="space-y-4 text-xs">
-            <div className="surface-recessed flex items-start gap-3 rounded p-3.5">
-              {importAudit.status === 'tampered' ? (
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--ui-danger)]" />
-              ) : importAudit.status === 'chain_mismatch' || importAudit.status === 'untracked_revision' ? (
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--ui-accent)]" />
-              ) : (
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[var(--ui-success)]" />
-              )}
-              <div>
-                <p className="font-semibold text-[var(--ui-text)]">{importAudit.reason}</p>
-                {importAudit.status === 'tampered' && (
-                  <p className="mt-1 text-[var(--ui-danger)]">
-                    Importación bloqueada por política ISO/IEC 27001: el contenido fue modificado fuera de la cadena firmada.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 font-mono-tech">
-              <div className="surface-recessed rounded p-3">
-                <span className="block text-[10px] text-[var(--ui-text-muted)] uppercase">
-                  Hash previo esperado (DM)
-                </span>
-                <span className="text-xs text-[var(--ui-text)]">
-                  {formatShortHashCode(importAudit.expectedPreviousHash)}
-                </span>
-              </div>
-              <div className="surface-recessed rounded p-3">
-                <span className="block text-[10px] text-[var(--ui-text-muted)] uppercase">
-                  Hash previo del archivo
-                </span>
-                <span className="text-xs text-[var(--ui-text)]">
-                  {formatShortHashCode(importAudit.envelope.previousHash)}
-                </span>
-              </div>
-              <div className="surface-recessed rounded p-3">
-                <span className="block text-[10px] text-[var(--ui-text-muted)] uppercase">
-                  Hash posterior del archivo
-                </span>
-                <span className="text-xs text-[var(--ui-accent)]">
-                  {formatShortHashCode(importAudit.envelope.currentHash)}
-                </span>
-              </div>
-              <div className="surface-recessed rounded p-3">
-                <span className="block text-[10px] text-[var(--ui-text-muted)] uppercase">
-                  Hash recalculado (SHA-256)
-                </span>
-                <span className="text-xs text-[var(--ui-text)]">
-                  {formatShortHashCode(importAudit.recomputedHash)}
-                </span>
-              </div>
-            </div>
-          </div>
+        open={newSheetModalOpen}
+        size="sm"
+        title={pickLocale(locale, 'Nueva Ficha de Personaje', 'New Character Sheet')}
+        subtitle={pickLocale(
+          locale,
+          'Elige el sistema o una plantilla personalizada bautizada.',
+          'Choose a built-in RPG system or a named custom template.',
         )}
+        onClose={() => setNewSheetModalOpen(false)}
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            {allTemplates.map((tpl) => (
+              <label
+                key={tpl.id}
+                className={`flex cursor-pointer items-start gap-2.5 rounded border p-3 text-xs transition-colors ${
+                  newSheetTemplateId === tpl.id
+                    ? 'border-[var(--ui-accent)] bg-[var(--ui-surface-elevated)]'
+                    : 'border-[var(--ui-border)] bg-[var(--ui-input)]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="new-sheet-tpl"
+                  checked={newSheetTemplateId === tpl.id}
+                  onChange={() => setNewSheetTemplateId(tpl.id)}
+                  className="mt-0.5"
+                />
+                <div>
+                  <span className="font-semibold text-[var(--ui-text)]">{tpl.name}</span>
+                  <span className="ml-1.5 font-mono-tech text-[10px] text-[var(--ui-accent)]">
+                    {tpl.isBuiltIn ? 'OFICIAL' : 'CUSTOM'}
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-[var(--ui-text-secondary)]">
+                    {tpl.description || `${tpl.attributes.length} atributos · ${tpl.proficiencies.length} competencias`}
+                  </p>
+                </div>
+              </label>
+            ))}
+          </div>
+
+          <div className="flex justify-between gap-2 border-t border-[var(--ui-border)] pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setNewSheetModalOpen(false);
+                setBuilderModalOpen(true);
+              }}
+              className="btn-slate rounded px-3 py-1.5 text-xs"
+            >
+              + Crear plantilla custom
+            </button>
+            <button
+              type="button"
+              onClick={confirmStartNewSheet}
+              className="btn-brass rounded px-4 py-1.5 text-xs font-semibold"
+            >
+              Crear ficha
+            </button>
+          </div>
+        </div>
       </Modal>
 
-      {/* Revision History Modal */}
+      <SheetTemplateBuilderModal
+        open={builderModalOpen}
+        locale={locale}
+        existingCustomTemplates={customTemplates}
+        onClose={() => setBuilderModalOpen(false)}
+        onCreateTemplate={handleCreateCustomTemplate}
+      />
+
+      <SheetImportModal
+        open={importModalOpen}
+        locale={locale}
+        existingSheets={sheets}
+        customTemplates={customTemplates}
+        defaultTargetId={selectedId}
+        onClose={() => setImportModalOpen(false)}
+        onApplyImport={handleApplyImport}
+      />
+
       <Modal
-        open={historyModalOpen && selectedStored !== null}
-        title={selectedStored ? `Historial de Hash · ${selectedStored.data.name}` : ''}
+        open={historyModalOpen && Boolean(selectedStored)}
         size="md"
+        title={`Historial de Códigos · ${selectedStored?.data.name ?? ''}`}
+        subtitle="Registro de códigos de verificación previo → actual emitidos por el DM."
         onClose={() => setHistoryModalOpen(false)}
       >
-        {selectedStored && (
-          <ul className="divide-y divide-[var(--ui-border)] font-mono-tech text-xs">
-            {selectedStored.hashHistory.map((entry) => (
-              <li key={`${entry.revision}-${entry.currentHash}`} className="py-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[var(--ui-accent)]">Rev #{entry.revision}</span>
-                  <span className="text-[10px] text-[var(--ui-text-muted)]">
-                    {entry.updatedAt.slice(0, 16).replace('T', ' ')}
-                  </span>
-                </div>
-                <div className="mt-1 text-[11px] text-[var(--ui-text-secondary)]">
-                  {formatShortHashCode(entry.previousHash)} → {formatShortHashCode(entry.currentHash)}
-                </div>
-                {entry.note && <p className="mt-0.5 font-sans text-xs text-[var(--ui-text-muted)]">{entry.note}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="space-y-2.5">
+          {selectedStored?.codeHistory.map((entry) => (
+            <div
+              key={`${entry.syncVersion}-${entry.issuedCode}`}
+              className="surface-recessed rounded p-3 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-tech font-semibold text-[var(--ui-accent)]">
+                  Sync #{entry.syncVersion} · {entry.action}
+                </span>
+                <span className="font-mono-tech text-[11px] text-[var(--ui-text-muted)]">
+                  {new Date(entry.updatedAt).toLocaleString()}
+                </span>
+              </div>
+              <p className="mt-1 text-[var(--ui-text-secondary)]">{entry.note}</p>
+              <div className="font-mono-tech mt-1.5 text-[11px] text-[var(--ui-text-muted)]">
+                Previo: {entry.previousCode ?? 'INICIAL'} → Emitido: {entry.issuedCode}
+              </div>
+            </div>
+          ))}
+        </div>
       </Modal>
     </>
   );
