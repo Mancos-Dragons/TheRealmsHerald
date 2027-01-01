@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  CharactersStateSchema,
+  WorldEntitiesStateSchema,
+} from '@core/characters/sheetIntegrity';
 import { validateSafeImageUrl } from '@core/security/securityGuards';
 
 export const CURRENT_SCHEMA_VERSION = 1 as const;
@@ -182,6 +186,8 @@ export const CampaignSchema = z.object({
   documents: DocumentsStateSchema,
   flyers: FlyersStateSchema,
   rumors: RumorsStateSchema,
+  characters: CharactersStateSchema.default({ sheets: [] }),
+  worldEntities: WorldEntitiesStateSchema.default({ npcs: [], relationships: [] }),
   editorialInbox: z.array(EditorialDraftSchema).max(100).default([]),
   actionLog: z.array(ActionLogEntrySchema).max(500).default([]),
   createdAt: z.string(),
@@ -301,6 +307,13 @@ export function createDefaultCampaign(name: string = 'Crónica de Vado Verde'): 
     },
     rumors: {
       history: [],
+    },
+    characters: {
+      sheets: [],
+    },
+    worldEntities: {
+      npcs: [],
+      relationships: [],
     },
     editorialInbox: [],
     actionLog: [

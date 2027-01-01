@@ -7,6 +7,7 @@ export type ModuleId =
   | 'factions'
   | 'consequences'
   | 'public_opinion'
+  | 'characters'
   | 'npcs'
   | 'secrets'
   | 'summary'
@@ -101,6 +102,15 @@ export const MODULE_CATALOG: readonly ModuleDescriptor[] = [
     wave: 2,
     titleKey: 'tools.public_opinion.title',
     descKey: 'tools.public_opinion.desc',
+  },
+  {
+    id: 'characters',
+    pillar: 'characters',
+    operationalMode: 'both',
+    status: 'active',
+    wave: 1,
+    titleKey: 'tools.characters.title',
+    descKey: 'tools.characters.desc',
   },
   {
     id: 'npcs',

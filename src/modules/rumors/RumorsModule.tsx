@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Dices,
   Ear,
   Eye,
   EyeOff,
+  GripVertical,
   Lock,
   MonitorPlay,
   Newspaper,
   Trash2,
+  Users,
 } from 'lucide-react';
 import type {
   Campaign,
@@ -21,7 +25,7 @@ import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { useToast } from '@shared/ui/ToastProvider';
 import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
-import { generateRumorEntry } from './rumorsEngine';
+import { generateRumorEntry, reorderRumorList } from './rumorsEngine';
 
 export interface RumorsModuleProps {
   readonly campaign: Campaign;
@@ -61,10 +65,29 @@ export default function RumorsModule({
   const [selectedId, setSelectedId] = useState<string | null>(
     campaign.rumors.history[0]?.id ?? null,
   );
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
 
   const history = campaign.rumors.history;
   const activeRumor: RumorEntry | null =
     history.find((item) => item.id === selectedId) ?? history[0] ?? null;
+
+  const rosterSuggestions = [
+    ...campaign.worldEntities.npcs.map((npc) => ({
+      key: `npc:${npc.id}`,
+      label: `${npc.name}${npc.role ? ` (${npc.role})` : ''}`,
+      name: npc.name,
+      role: npc.role,
+      town: npc.location,
+    })),
+    ...campaign.characters.sheets.map((sheet) => ({
+      key: `pc:${sheet.data.id}`,
+      label: `PJ: ${sheet.data.name}${sheet.data.classRole ? ` (${sheet.data.classRole})` : ''}`,
+      name: sheet.data.name,
+      role: sheet.data.classRole,
+      town: sheet.data.hometown,
+    })),
+  ];
 
   async function handleGenerate(): Promise<void> {
     setIsGenerating(true);
@@ -94,6 +117,12 @@ export default function RumorsModule({
     } finally {
       setIsGenerating(false);
     }
+  }
+
+  async function handleReorder(fromIndex: number, toIndex: number): Promise<void> {
+    if (fromIndex === toIndex) return;
+    const reordered = reorderRumorList(history, fromIndex, toIndex);
+    await onSaveCampaign({ ...campaign, rumors: { history: reordered } }, 'rumors');
   }
 
   async function handleSendToPress(entry: RumorEntry): Promise<void> {
@@ -151,7 +180,7 @@ export default function RumorsModule({
           <div className="flex items-center gap-1.5 text-[var(--ui-accent)]">
             <Ear className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span className="font-mono-tech text-[11px] tracking-wider uppercase">
-              {pickLocale(locale, 'Mesa en Vivo', 'Live Table')}
+              {pickLocale(locale, 'Mesa en Vivo · Ordenable', 'Live Table · Sortable')}
             </span>
           </div>
           <h1 className="font-display mt-0.5 text-lg font-bold text-[var(--ui-text)]">
@@ -161,6 +190,39 @@ export default function RumorsModule({
       }
       sidebarBody={
         <div className="space-y-4">
+          {rosterSuggestions.length > 0 && (
+            <div className="surface-recessed rounded p-2.5">
+              <label
+                htmlFor="rumor-entity-pick"
+                className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ui-accent)]"
+              >
+                <Users className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {pickLocale(locale, 'Usar PNJ/PJ de la campaña', 'Fill from campaign registry')}
+              </label>
+              <select
+                id="rumor-entity-pick"
+                defaultValue=""
+                onChange={(e) => {
+                  const chosen = rosterSuggestions.find((item) => item.key === e.target.value);
+                  if (!chosen) return;
+                  setNpcName(chosen.name);
+                  if (chosen.role) setNpcRole(chosen.role);
+                  if (chosen.town) setTown(chosen.town);
+                }}
+                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2 py-1.5 text-xs text-[var(--ui-text)]"
+              >
+                <option value="">
+                  {pickLocale(locale, 'Seleccionar personaje vinculado...', 'Select linked character...')}
+                </option>
+                {rosterSuggestions.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label htmlFor="rumor-town" className="mb-1 block text-xs font-medium text-[var(--ui-text-secondary)]">
               {pickLocale(locale, 'Pueblo o ciudad', 'Town / City')}
@@ -241,10 +303,11 @@ export default function RumorsModule({
             </div>
           </div>
 
+          {/* Draggable / Reorderable Rumors History */}
           <div className="border-t border-[var(--ui-border)] pt-4">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
-                {pickLocale(locale, 'Historial guardado', 'Saved history')}
+                {pickLocale(locale, 'Historial (arrastra para ordenar)', 'History (drag to sort)')}
               </span>
               <span className="font-mono-tech text-xs text-[var(--ui-text-muted)]">
                 {history.length}
@@ -256,29 +319,89 @@ export default function RumorsModule({
               </p>
             ) : (
               <ul className="space-y-1.5">
-                {history.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`w-full rounded border px-3 py-2 text-left text-xs transition ${
-                        activeRumor?.id === item.id
-                          ? 'border-[var(--ui-accent)] bg-[var(--ui-surface-elevated)] text-[var(--ui-text)]'
-                          : 'border-[var(--ui-border)] bg-[var(--ui-input)] text-[var(--ui-text-secondary)] hover:border-[var(--ui-border-strong)]'
-                      }`}
+                {history.map((item, index) => {
+                  const isDragging = dragIndex === index;
+                  const isDropTarget = dropTargetIndex === index && dragIndex !== index;
+                  return (
+                    <li
+                      key={item.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragIndex(index);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(index));
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dropTargetIndex !== index) setDropTargetIndex(index);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = dragIndex ?? Number.parseInt(e.dataTransfer.getData('text/plain'), 10);
+                        setDragIndex(null);
+                        setDropTargetIndex(null);
+                        if (Number.isFinite(from)) {
+                          void handleReorder(from, index);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null);
+                        setDropTargetIndex(null);
+                      }}
+                      className={`group flex items-stretch gap-1 rounded border transition-all duration-250 ${
+                        isDropTarget
+                          ? 'border-t-2 border-[var(--ui-accent)] bg-[var(--ui-accent)]/10'
+                          : activeRumor?.id === item.id
+                            ? 'border-[var(--ui-accent)] bg-[var(--ui-surface-elevated)]'
+                            : 'border-[var(--ui-border)] bg-[var(--ui-input)] hover:border-[var(--ui-border-strong)]'
+                      } ${isDragging ? 'opacity-45' : ''}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold">
-                          {item.town} · {item.npcName}
-                        </span>
-                        <span className="font-mono-tech shrink-0 text-[10px] text-[var(--ui-text-muted)] uppercase">
-                          {VERACITY_LABELS[item.veracity][locale]}
-                        </span>
+                      <div
+                        className="flex cursor-grab items-center px-1.5 text-[var(--ui-text-muted)] active:cursor-grabbing"
+                        title={pickLocale(locale, 'Arrastrar para reordenar', 'Drag to reorder')}
+                      >
+                        <GripVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[var(--ui-text-muted)]">{item.rumorText}</p>
-                    </button>
-                  </li>
-                ))}
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(item.id)}
+                        className="min-w-0 flex-1 py-2 pr-1 text-left text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-[var(--ui-text)]">
+                            {item.town} · {item.npcName}
+                          </span>
+                          <span className="font-mono-tech shrink-0 text-[10px] text-[var(--ui-text-muted)] uppercase">
+                            {VERACITY_LABELS[item.veracity][locale]}
+                          </span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[var(--ui-text-muted)]">{item.rumorText}</p>
+                      </button>
+
+                      <div className="flex flex-col justify-center gap-0.5 pr-1 opacity-60 transition-opacity duration-250 group-hover:opacity-100">
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => void handleReorder(index, index - 1)}
+                          className="rounded p-0.5 text-[var(--ui-text-muted)] hover:text-[var(--ui-accent)] disabled:opacity-25"
+                          aria-label={pickLocale(locale, 'Subir rumor', 'Move rumor up')}
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === history.length - 1}
+                          onClick={() => void handleReorder(index, index + 1)}
+                          className="rounded p-0.5 text-[var(--ui-text-muted)] hover:text-[var(--ui-accent)] disabled:opacity-25"
+                          aria-label={pickLocale(locale, 'Bajar rumor', 'Move rumor down')}
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -310,13 +433,13 @@ export default function RumorsModule({
               <p className="mt-1.5 text-sm text-[var(--ui-text-secondary)]">
                 {pickLocale(
                   locale,
-                  'Genera un rumor procedural 100% offline. Las notas privadas del DM permanecen separadas de la proyección a jugadores.',
-                  'Generate an offline procedural rumor. Private GM notes remain separated from player projection.',
+                  'Genera un rumor procedural 100% offline. Puedes arrastrar los rumores del historial para ordenarlos según tu sesión.',
+                  'Generate an offline procedural rumor and drag items in history to order them for your session.',
                 )}
               </p>
             </div>
           ) : (
-            <div className="mx-auto w-full max-w-2xl space-y-5">
+            <div key={activeRumor.id} className="animate-panel-reveal mx-auto w-full max-w-2xl space-y-5">
               <div className="surface-raised rounded-md p-6">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
                   <div>
@@ -377,7 +500,7 @@ export default function RumorsModule({
                   <button
                     type="button"
                     onClick={() => setShowDmNotes((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
+                    className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)] transition-colors duration-250 hover:text-[var(--ui-text)]"
                   >
                     {showDmNotes ? (
                       <>

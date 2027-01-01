@@ -24,6 +24,7 @@ import { readAndCompressImageFile } from '@core/storage/ImageAssetService';
 import { printDiegeticElement } from '@shared/print/PrintService';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { SafeHtml } from '@shared/ui/SafeHtml';
+import { SegmentedTabs } from '@shared/ui/SegmentedTabs';
 import { useToast } from '@shared/ui/ToastProvider';
 import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
 
@@ -166,30 +167,19 @@ export default function DocumentsModule({
             </button>
           </div>
 
-          <div className="surface-recessed grid grid-cols-2 gap-1 rounded p-1">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('content')}
-              className={`rounded py-1.5 text-xs font-semibold ${
-                sidebarTab === 'content' ? 'btn-brass' : 'text-[var(--ui-text-secondary)]'
-              }`}
-            >
-              {pickLocale(locale, 'Contenido', 'Content')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('style')}
-              className={`rounded py-1.5 text-xs font-semibold ${
-                sidebarTab === 'style' ? 'btn-brass' : 'text-[var(--ui-text-secondary)]'
-              }`}
-            >
-              {pickLocale(locale, 'Papel y Sello', 'Paper & Seal')}
-            </button>
-          </div>
+          <SegmentedTabs
+            ariaLabel={pickLocale(locale, 'Pestañas de Escriba Real', 'Royal Scribe tabs')}
+            value={sidebarTab}
+            onChange={setSidebarTab}
+            options={[
+              { value: 'content', label: pickLocale(locale, 'Contenido', 'Content') },
+              { value: 'style', label: pickLocale(locale, 'Papel y Sello', 'Paper & Seal') },
+            ]}
+          />
         </div>
       }
       sidebarBody={
-        <div className="space-y-4">
+        <div key={sidebarTab} className="animate-panel-reveal space-y-4">
           <div className="flex items-center gap-2">
             <select
               aria-label={pickLocale(locale, 'Documento activo', 'Active document')}

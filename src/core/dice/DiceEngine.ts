@@ -38,11 +38,25 @@ interface ParsedDiceSpec {
   readonly modifier: number;
 }
 
+const SHORTHAND_REGEX = /^(adv|dis)([+-]\d{1,4})?$/i;
+
+function normalizeDiceNotation(rawExpression: string): string {
+  const compact = rawExpression.replace(/\s+/g, '');
+  const shorthand = SHORTHAND_REGEX.exec(compact);
+  if (!shorthand) {
+    return compact;
+  }
+  const base = shorthand[1]?.toLowerCase() === 'adv' ? '2d20kh1' : '2d20kl1';
+  return `${base}${shorthand[2] ?? ''}`;
+}
+
 function parseDiceExpression(rawExpression: string): ParsedDiceSpec {
-  const normalized = rawExpression.replace(/\s+/g, '');
+  const normalized = normalizeDiceNotation(rawExpression);
   const match = EXPRESSION_REGEX.exec(normalized);
   if (!match) {
-    throw new ValidationError(`Notación de dados inválida: "${rawExpression}". Ejemplo: 2d6+3 o 4d6kh3.`);
+    throw new ValidationError(
+      `Notación de dados inválida: "${rawExpression}". Ejemplo: 2d6+3, 4d6kh3, adv+4.`,
+    );
   }
 
   const count = Number.parseInt(match[1] ?? '0', 10);

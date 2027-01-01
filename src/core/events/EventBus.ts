@@ -43,6 +43,14 @@ export interface DomainEventMap {
     readonly campaignId: string;
     readonly payload: PlayerProjectionDTO | null;
   };
+  'character.synced': {
+    readonly campaignId: string;
+    readonly characterId: string;
+    readonly characterName: string;
+    readonly revision: number;
+    readonly currentHash: string;
+    readonly mode: 'created' | 'updated' | 'imported' | 'reconciled';
+  };
 }
 
 export type DomainEventName = keyof DomainEventMap;

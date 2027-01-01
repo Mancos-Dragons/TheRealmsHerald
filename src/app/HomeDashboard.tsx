@@ -18,6 +18,7 @@ import {
   Newspaper,
   Scale,
   ScrollText,
+  UserCheck,
   UserRound,
 } from 'lucide-react';
 import { formatCampaignDate } from '@core/calendar/DateSystem';
@@ -51,6 +52,7 @@ const MODULE_ICONS: Record<ModuleId, typeof Newspaper> = {
   factions: Crown,
   consequences: GitBranch,
   public_opinion: Scale,
+  characters: UserCheck,
   npcs: UserRound,
   secrets: KeyRound,
   summary: BookOpen,
@@ -130,8 +132,8 @@ export function HomeDashboard({
   const [expandedPillars, setExpandedPillars] = useState<Record<ModulePillar, boolean>>({
     press: true,
     live: true,
+    characters: true,
     world: false,
-    characters: false,
   });
   const [showLedgerModal, setShowLedgerModal] = useState(false);
 
@@ -275,18 +277,20 @@ export function HomeDashboard({
                     </span>
                   </button>
 
-                  {isOpen && (
-                    <div className="border-t border-[var(--ui-border)]">
-                      {group.map((mod) => (
-                        <ModuleRow
-                          key={mod.id}
-                          mod={mod}
-                          locale={locale}
-                          onOpenModule={onOpenModule}
-                        />
-                      ))}
+                  <div className="collapsible-grid" data-open={String(isOpen)}>
+                    <div className="collapsible-inner">
+                      <div className="border-t border-[var(--ui-border)]">
+                        {group.map((mod) => (
+                          <ModuleRow
+                            key={mod.id}
+                            mod={mod}
+                            locale={locale}
+                            onOpenModule={onOpenModule}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </section>
               );
             })}

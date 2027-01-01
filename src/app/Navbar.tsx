@@ -16,6 +16,7 @@ import {
   type ModulePillar,
   type WorkspaceMode,
 } from '@core/registry/ModuleCatalog';
+import { SegmentedTabs } from '@shared/ui/SegmentedTabs';
 
 export type ActiveRoute = 'home' | 'settings' | 'guides' | ModuleId;
 
@@ -117,7 +118,7 @@ export function Navbar({
                 {isMenuOpen && (
                   <div
                     role="menu"
-                    className="surface-modal absolute top-full left-0 mt-1.5 w-72 rounded-md p-1.5"
+                    className="surface-modal animate-dropdown absolute top-full left-0 mt-1.5 w-72 rounded-md p-1.5"
                   >
                     <div className="px-2.5 py-1.5 font-mono-tech text-[10px] tracking-wider text-[var(--ui-text-muted)] uppercase">
                       {translate(locale, `pillar.${pillar}`)}
@@ -136,7 +137,7 @@ export function Navbar({
                             setOpenMenu(null);
                             onNavigate(tool.id);
                           }}
-                          className={`flex w-full items-start justify-between gap-2 rounded px-2.5 py-2 text-left transition ${
+                          className={`flex w-full items-start justify-between gap-2 rounded px-2.5 py-2 text-left transition-colors duration-250 ease-out ${
                             isCurrent
                               ? 'bg-[var(--ui-accent)]/15 text-[var(--ui-accent-hover)]'
                               : isActive
@@ -173,7 +174,7 @@ export function Navbar({
               setOpenMenu(null);
               onNavigate('guides');
             }}
-            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors duration-250 ease-out ${
               activeRoute === 'guides'
                 ? 'bg-[var(--ui-surface-elevated)] text-[var(--ui-accent)] shadow-inner'
                 : 'text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-elevated)]/60 hover:text-[var(--ui-text)]'
@@ -196,29 +197,17 @@ export function Navbar({
           <span className="hidden xl:inline">{pickLocale(locale, 'Dados', 'Dice')}</span>
         </button>
 
-        <div className="surface-recessed hidden rounded p-0.5 sm:flex">
-          <button
-            type="button"
-            onClick={() => onChangeMode('prep')}
-            className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
-              workspaceMode === 'prep'
-                ? 'btn-brass'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            {translate(locale, 'mode.prep')}
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeMode('live')}
-            className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
-              workspaceMode === 'live'
-                ? 'btn-brass'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            {translate(locale, 'mode.live')}
-          </button>
+        <div className="hidden w-48 sm:block">
+          <SegmentedTabs
+            size="sm"
+            ariaLabel={pickLocale(locale, 'Modo de trabajo', 'Workspace mode')}
+            value={workspaceMode}
+            onChange={onChangeMode}
+            options={[
+              { value: 'prep', label: translate(locale, 'mode.prep') },
+              { value: 'live', label: translate(locale, 'mode.live') },
+            ]}
+          />
         </div>
 
         <button

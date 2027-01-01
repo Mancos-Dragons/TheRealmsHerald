@@ -283,24 +283,26 @@ export default function RulesGuidesModule({ campaign, locale }: RulesGuidesModul
               </p>
             </div>
 
-            {Object.keys(selectedRule.systemNotes).length > 0 && (
+            {selectedRule.systemNotes && Object.keys(selectedRule.systemNotes).length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
                   {pickLocale(locale, 'Diferencias por sistema', 'System differences')}
                 </h3>
                 {(Object.entries(selectedRule.systemNotes) as Array<
-                  [RuleSystemId, Record<SupportedLocale, string>]
-                >).map(([sysKey, note]) => (
-                  <div
-                    key={sysKey}
-                    className="rounded border border-[var(--ui-border)] bg-[var(--ui-input)] px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="font-mono-tech font-semibold text-[var(--ui-accent)]">
-                      {SYSTEM_BADGE_LABELS[sysKey]}:{' '}
-                    </span>
-                    <span className="text-[var(--ui-text-secondary)]">{note[locale]}</span>
-                  </div>
-                ))}
+                  [RuleSystemId, Record<SupportedLocale, string> | undefined]
+                >).map(([sysKey, note]) =>
+                  note ? (
+                    <div
+                      key={sysKey}
+                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-input)] px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="font-mono-tech font-semibold text-[var(--ui-accent)]">
+                        {SYSTEM_BADGE_LABELS[sysKey]}:{' '}
+                      </span>
+                      <span className="text-[var(--ui-text-secondary)]">{note[locale]}</span>
+                    </div>
+                  ) : null,
+                )}
               </div>
             )}
           </div>

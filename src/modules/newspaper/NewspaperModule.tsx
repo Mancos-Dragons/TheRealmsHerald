@@ -31,6 +31,7 @@ import { printDiegeticElement } from '@shared/print/PrintService';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { ConfirmDialog } from '@shared/ui/ConfirmDialog';
 import { Modal } from '@shared/ui/Modal';
+import { SegmentedTabs } from '@shared/ui/SegmentedTabs';
 import { useToast } from '@shared/ui/ToastProvider';
 import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
 import { NewspaperCanvas } from './NewspaperCanvas';
@@ -378,126 +379,116 @@ export default function NewspaperModule({
             )}
 
             <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-3">
-              <div className="surface-recessed grid grid-cols-3 gap-1 rounded p-1">
-                {(
-                  [
-                    ['news', pickLocale(locale, 'Noticia', 'News')],
-                    ['ad', pickLocale(locale, 'Anuncio', 'Ad')],
-                    ['special', pickLocale(locale, 'Portada', 'Cover')],
-                  ] as const
-                ).map(([kind, label]) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        type: kind,
-                        size: kind === 'special' ? 'span-12' : kind === 'ad' ? 'span-4' : 'span-6',
-                      }))
-                    }
-                    className={`rounded py-1.5 text-xs font-semibold transition ${
-                      form.type === kind
-                        ? 'btn-brass'
-                        : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                ariaLabel={pickLocale(locale, 'Tipo de artículo', 'Article type')}
+                value={form.type}
+                onChange={(kind) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    type: kind,
+                    size: kind === 'special' ? 'span-12' : kind === 'ad' ? 'span-4' : 'span-6',
+                  }))
+                }
+                options={[
+                  { value: 'news', label: pickLocale(locale, 'Noticia', 'News') },
+                  { value: 'ad', label: pickLocale(locale, 'Anuncio', 'Ad') },
+                  { value: 'special', label: pickLocale(locale, 'Portada', 'Cover') },
+                ]}
+              />
 
-              <div>
-                <label htmlFor="news-headline" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Titular / Nombre', 'Headline / Name')}
-                </label>
-                <input
-                  id="news-headline"
-                  type="text"
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                  placeholder={pickLocale(locale, 'Ej: Desaparece la campana del consejo', 'Headline...')}
-                  className="surface-recessed w-full rounded px-3 py-2 text-sm font-semibold text-[var(--ui-text)]"
-                />
-              </div>
-
-              {form.type !== 'special' ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label htmlFor="news-size" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                      {pickLocale(locale, 'Columnas', 'Width')}
-                    </label>
-                    <select
-                      id="news-size"
-                      value={form.size}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, size: e.target.value as NewspaperItem['size'] }))
-                      }
-                      className="surface-recessed w-full rounded px-2 py-2 text-xs text-[var(--ui-text)]"
-                    >
-                      {form.type === 'news' ? (
-                        <>
-                          <option value="span-12">Portada (12 col.)</option>
-                          <option value="span-8">Destacada (8 col.)</option>
-                          <option value="span-6">Estándar (6 col.)</option>
-                          <option value="span-4">Columna (4 col.)</option>
-                          <option value="span-3">Breve (3 col.)</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="span-3">Caja Pequeña</option>
-                          <option value="span-4">Caja Mediana</option>
-                          <option value="span-6">Caja Grande</option>
-                          <option value="banner">Zócalo Inferior</option>
-                        </>
-                      )}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="news-page" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                      {pickLocale(locale, 'Página', 'Page')}
-                    </label>
-                    <select
-                      id="news-page"
-                      value={form.page}
-                      onChange={(e) => setForm((prev) => ({ ...prev, page: Number(e.target.value) }))}
-                      className="surface-recessed font-mono-tech w-full rounded px-2 py-2 text-xs text-[var(--ui-text)]"
-                    >
-                      {editorPages.map((num) => (
-                        <option key={num} value={num}>
-                          {pickLocale(locale, `Página ${num}`, `Page ${num}`)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              ) : (
-                <div className="surface-recessed space-y-2.5 rounded p-3">
-                  <select
-                    aria-label="Plantilla especial"
-                    value={form.specialStyle}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        specialStyle: e.target.value as NonNullable<NewspaperItem['specialStyle']>,
-                      }))
-                    }
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
-                  >
-                    <option value="style-wanted">Cartel de Se Busca (Pág. 1)</option>
-                    <option value="style-decree">Decreto Oficial (Pág. 1)</option>
-                    <option value="style-obituary">Obituario Solemne (Pág. 1)</option>
-                  </select>
+              <div key={form.type} className="animate-panel-reveal space-y-3">
+                <div>
+                  <label htmlFor="news-headline" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                    {pickLocale(locale, 'Titular / Nombre', 'Headline / Name')}
+                  </label>
                   <input
+                    id="news-headline"
                     type="text"
-                    value={form.extra}
-                    onChange={(e) => setForm((prev) => ({ ...prev, extra: e.target.value }))}
-                    placeholder="Recompensa / Firma / Familia..."
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder={pickLocale(locale, 'Ej: Desaparece la campana del consejo', 'Headline...')}
+                    className="surface-recessed w-full rounded px-3 py-2 text-sm font-semibold text-[var(--ui-text)]"
                   />
                 </div>
-              )}
+
+                {form.type !== 'special' ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="news-size" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                        {pickLocale(locale, 'Columnas', 'Width')}
+                      </label>
+                      <select
+                        id="news-size"
+                        value={form.size}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, size: e.target.value as NewspaperItem['size'] }))
+                        }
+                        className="surface-recessed w-full rounded px-2 py-2 text-xs text-[var(--ui-text)]"
+                      >
+                        {form.type === 'news' ? (
+                          <>
+                            <option value="span-12">Portada (12 col.)</option>
+                            <option value="span-8">Destacada (8 col.)</option>
+                            <option value="span-6">Estándar (6 col.)</option>
+                            <option value="span-4">Columna (4 col.)</option>
+                            <option value="span-3">Breve (3 col.)</option>
+                          </>
+                        ) : (
+                          <>
+                            <option value="span-3">Caja Pequeña</option>
+                            <option value="span-4">Caja Mediana</option>
+                            <option value="span-6">Caja Grande</option>
+                            <option value="banner">Zócalo Inferior</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="news-page" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                        {pickLocale(locale, 'Página', 'Page')}
+                      </label>
+                      <select
+                        id="news-page"
+                        value={form.page}
+                        onChange={(e) => setForm((prev) => ({ ...prev, page: Number(e.target.value) }))}
+                        className="surface-recessed font-mono-tech w-full rounded px-2 py-2 text-xs text-[var(--ui-text)]"
+                      >
+                        {editorPages.map((num) => (
+                          <option key={num} value={num}>
+                            {pickLocale(locale, `Página ${num}`, `Page ${num}`)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="surface-recessed space-y-2.5 rounded p-3">
+                    <select
+                      aria-label="Plantilla especial"
+                      value={form.specialStyle}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          specialStyle: e.target.value as NonNullable<NewspaperItem['specialStyle']>,
+                        }))
+                      }
+                      className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                    >
+                      <option value="style-wanted">Cartel de Se Busca (Pág. 1)</option>
+                      <option value="style-decree">Decreto Oficial (Pág. 1)</option>
+                      <option value="style-obituary">Obituario Solemne (Pág. 1)</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={form.extra}
+                      onChange={(e) => setForm((prev) => ({ ...prev, extra: e.target.value }))}
+                      placeholder="Recompensa / Firma / Familia..."
+                      className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                    />
+                  </div>
+                )}
+              </div>
 
               <div>
                 <label htmlFor="news-image" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">

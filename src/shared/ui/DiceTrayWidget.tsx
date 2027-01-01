@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dices, Sparkles, ZapOff } from 'lucide-react';
+import { Dices, HelpCircle, Sparkles, ZapOff } from 'lucide-react';
 import { defaultDiceEngine, type DiceRollResult } from '@core/dice/DiceEngine';
 import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 
@@ -11,6 +11,18 @@ interface DiceTrayWidgetProps {
   readonly locale: SupportedLocale;
   readonly compact?: boolean;
 }
+
+const COMMAND_DOCS: ReadonlyArray<{
+  readonly code: string;
+  readonly es: string;
+  readonly en: string;
+}> = [
+  { code: 'NdM', es: 'Lanza N dados de M caras (ej. 2d6, 1d20, 1d100).', en: 'Roll N dice with M sides (e.g. 2d6, 1d20).' },
+  { code: 'khX', es: 'Keep Highest: conserva los X más altos (ej. 4d6kh3).', en: 'Keep Highest X dice (e.g. 4d6kh3).' },
+  { code: 'klX', es: 'Keep Lowest: conserva los X más bajos (ej. 2d20kl1).', en: 'Keep Lowest X dice (e.g. 2d20kl1).' },
+  { code: '+Z / -Z', es: 'Modificador sumado o restado al total (ej. 1d20+5).', en: 'Numeric modifier added/subtracted (e.g. 1d20+5).' },
+  { code: 'adv / dis', es: 'Atajos de Ventaja (2d20kh1) y Desventaja (2d20kl1).', en: 'Advantage (2d20kh1) & Disadvantage (2d20kl1).' },
+];
 
 function readInitialAnimatePref(): boolean {
   if (typeof window === 'undefined') return true;
@@ -45,14 +57,7 @@ function DieToken({
   const isCrit = !dropped && value === sides && sides >= 10;
   const isFumble = !dropped && value === 1 && sides >= 10;
 
-  const strokeColor = isCrit
-    ? '#e3953d'
-    : isFumble
-      ? '#d6514b'
-      : dropped
-        ? '#464037'
-        : '#6b6052';
-
+  const strokeColor = isCrit ? '#e3953d' : isFumble ? '#d6514b' : dropped ? '#464037' : '#6b6052';
   const textColor = isCrit
     ? 'text-[var(--ui-accent-hover)]'
     : isFumble
@@ -105,6 +110,68 @@ function buildDroppedIndices(rolls: readonly number[], kept: readonly number[]):
     }
   });
   return dropped;
+}
+
+function DiceHelpTooltip({ locale }: { readonly locale: SupportedLocale }) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent): void => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const handleEsc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  return (
+    <div
+      ref={boxRef}
+      className="relative inline-flex"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label={pickLocale(locale, 'Ayuda de comandos de dados', 'Dice command reference')}
+        aria-expanded={open}
+        className="rounded p-1 text-[var(--ui-text-muted)] transition-colors duration-250 hover:text-[var(--ui-accent)]"
+      >
+        <HelpCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
+      </button>
+
+      {open && (
+        <div
+          role="tooltip"
+          className="surface-modal animate-dropdown absolute top-full left-0 z-50 mt-1.5 w-72 rounded-md p-3 text-left"
+        >
+          <div className="mb-2 border-b border-[var(--ui-border)] pb-1.5 font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--ui-accent)] uppercase">
+            {pickLocale(locale, 'Comandos de tirada', 'Roll commands')}
+          </div>
+          <ul className="space-y-1.5 text-[11px]">
+            {COMMAND_DOCS.map((cmd) => (
+              <li key={cmd.code} className="leading-snug">
+                <span className="font-mono-tech font-semibold text-[var(--ui-text)]">{cmd.code}</span>
+                <span className="text-[var(--ui-text-secondary)]">
+                  {' — '}
+                  {pickLocale(locale, cmd.es, cmd.en)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function DiceTrayWidget({ locale, compact = false }: DiceTrayWidgetProps) {
@@ -172,10 +239,13 @@ export function DiceTrayWidget({ locale, compact = false }: DiceTrayWidgetProps)
   return (
     <div className="surface-raised rounded-md p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
+        <div className="flex items-center gap-1">
           <Dices className="h-4 w-4 text-[var(--ui-accent)]" strokeWidth={1.75} />
-          {pickLocale(locale, 'Bandeja de Dados', 'Dice Tray')}
-        </span>
+          <span className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
+            {pickLocale(locale, 'Bandeja de Dados', 'Dice Tray')}
+          </span>
+          <DiceHelpTooltip locale={locale} />
+        </div>
 
         <button
           type="button"
@@ -216,7 +286,7 @@ export function DiceTrayWidget({ locale, compact = false }: DiceTrayWidgetProps)
       </div>
 
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {['1d20', '2d6', '1d100', '4d6kh3', '3d8+2', '2d20kl1'].slice(0, compact ? 4 : 6).map((preset) => (
+        {['1d20', '2d6', '4d6kh3', 'adv', 'dis', '1d100'].slice(0, compact ? 5 : 6).map((preset) => (
           <button
             key={preset}
             type="button"
@@ -228,11 +298,10 @@ export function DiceTrayWidget({ locale, compact = false }: DiceTrayWidgetProps)
         ))}
       </div>
 
-      {/* Recessed Felt Rolling Tray */}
       <div className="surface-recessed mt-3 min-h-[76px] rounded p-3">
         {!lastRoll ? (
           <p className="flex h-12 items-center justify-center text-xs text-[var(--ui-text-muted)]">
-            {pickLocale(locale, 'Elige un dado o escribe una fórmula (ej. 2d6+3).', 'Pick a preset or type a formula (e.g. 2d6+3).')}
+            {pickLocale(locale, 'Elige un dado o escribe una fórmula (ej. 4d6kh3, adv+3).', 'Pick a preset or type a formula (e.g. 4d6kh3, adv+3).')}
           </p>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">

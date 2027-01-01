@@ -5,6 +5,7 @@ import { pickLocale, translate, type SupportedLocale } from '@core/i18n/translat
 import type { WorkspaceMode } from '@core/registry/ModuleCatalog';
 import { IndexedDBStorageAdapter } from '@core/storage/IndexedDBStorageAdapter';
 import { DiceTrayWidget } from '@shared/ui/DiceTrayWidget';
+import { ErrorBoundary } from '@shared/ui/ErrorBoundary';
 import { Modal } from '@shared/ui/Modal';
 import { ToastProvider, useToast } from '@shared/ui/ToastProvider';
 import { HomeDashboard } from './HomeDashboard';
@@ -172,58 +173,60 @@ function AppWorkspace() {
       />
 
       <main className="min-h-0 flex-1 overflow-hidden">
-        {activeRoute === 'home' && (
-          <HomeDashboard
-            campaign={activeCampaign}
-            locale={locale}
-            workspaceMode={workspaceMode}
-            onOpenModule={(id) => setActiveRoute(id)}
-            onOpenGuides={() => setActiveRoute('guides')}
-            onAdvanceDate={handleAdvanceDate}
-          />
-        )}
-
-        {activeRoute === 'guides' && (
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center text-sm text-[var(--ui-text-secondary)]">
-                Cargando ayudas de reglas...
-              </div>
-            }
-          >
-            <LazyRulesGuidesModule campaign={activeCampaign} locale={locale} />
-          </Suspense>
-        )}
-
-        {activeRoute === 'settings' && (
-          <SettingsLabView
-            campaigns={campaigns}
-            activeCampaign={activeCampaign}
-            locale={locale}
-            onCreateCampaign={handleCreateCampaign}
-            onSwitchCampaign={handleSwitchCampaign}
-            onDeleteCampaign={handleDeleteCampaign}
-            onExportCampaign={handleExportCampaign}
-            onImportCampaign={handleImportCampaign}
-          />
-        )}
-
-        {ActiveLazyModule && (
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center text-sm text-[var(--ui-text-secondary)]">
-                Cargando módulo...
-              </div>
-            }
-          >
-            <ActiveLazyModule
+        <ErrorBoundary key={activeRoute} onReset={() => setActiveRoute('home')}>
+          {activeRoute === 'home' && (
+            <HomeDashboard
               campaign={activeCampaign}
               locale={locale}
-              onSaveCampaign={handleSaveCampaign}
-              onQueueDraft={handleQueueDraft}
+              workspaceMode={workspaceMode}
+              onOpenModule={(id) => setActiveRoute(id)}
+              onOpenGuides={() => setActiveRoute('guides')}
+              onAdvanceDate={handleAdvanceDate}
             />
-          </Suspense>
-        )}
+          )}
+
+          {activeRoute === 'guides' && (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-[var(--ui-text-secondary)]">
+                  Cargando ayudas de reglas...
+                </div>
+              }
+            >
+              <LazyRulesGuidesModule campaign={activeCampaign} locale={locale} />
+            </Suspense>
+          )}
+
+          {activeRoute === 'settings' && (
+            <SettingsLabView
+              campaigns={campaigns}
+              activeCampaign={activeCampaign}
+              locale={locale}
+              onCreateCampaign={handleCreateCampaign}
+              onSwitchCampaign={handleSwitchCampaign}
+              onDeleteCampaign={handleDeleteCampaign}
+              onExportCampaign={handleExportCampaign}
+              onImportCampaign={handleImportCampaign}
+            />
+          )}
+
+          {ActiveLazyModule && (
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-[var(--ui-text-secondary)]">
+                  Cargando módulo...
+                </div>
+              }
+            >
+              <ActiveLazyModule
+                campaign={activeCampaign}
+                locale={locale}
+                onSaveCampaign={handleSaveCampaign}
+                onQueueDraft={handleQueueDraft}
+              />
+            </Suspense>
+          )}
+        </ErrorBoundary>
       </main>
 
       <Modal

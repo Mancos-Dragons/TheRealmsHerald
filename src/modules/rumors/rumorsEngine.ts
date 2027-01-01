@@ -102,3 +102,26 @@ export function generateProceduralRumor(
     createdAt: new Date().toISOString(),
   };
 }
+
+export function reorderRumorList(
+  list: readonly RumorEntry[],
+  fromIndex: number,
+  toIndex: number,
+): RumorEntry[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length
+  ) {
+    return [...list];
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  if (!moved) {
+    return [...list];
+  }
+  next.splice(toIndex, 0, moved);
+  return next;
+}

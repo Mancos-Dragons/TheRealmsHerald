@@ -12,7 +12,7 @@ export interface RuleGuideEntry {
   readonly summary: Record<SupportedLocale, string>;
   readonly steps: Record<SupportedLocale, readonly string[]>;
   readonly dmTips: Record<SupportedLocale, string>;
-  readonly systemNotes: Partial<Record<RuleSystemId, Record<SupportedLocale, string>>>;
+  readonly systemNotes?: Partial<Record<RuleSystemId, Record<SupportedLocale, string>>>;
 }
 
 export const RULES_GUIDES: readonly RuleGuideEntry[] = [

@@ -25,6 +25,9 @@ export const LAZY_MODULES: Partial<
   flyers: lazy(() => import('@modules/flyers/FlyersModule')) as LazyExoticComponent<
     ComponentType<ActiveModuleSharedProps>
   >,
+  characters: lazy(() => import('@modules/characters/CharactersModule')) as LazyExoticComponent<
+    ComponentType<ActiveModuleSharedProps>
+  >,
 };
 
 export const LazyRulesGuidesModule = lazy(
