@@ -1,26 +1,17 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  BookOpenCheck,
-  Compass,
-  Globe,
-  Home,
-  MonitorPlay,
-  Radio,
-  ScrollText,
-  Settings,
-} from 'lucide-react';
 import { CampaignService } from '@core/campaign/CampaignService';
 import type { Campaign, EditorialDraft } from '@core/campaign/schemas';
-import { translate, type SupportedLocale } from '@core/i18n/translations';
-import type { ModuleId, WorkspaceMode } from '@core/registry/ModuleCatalog';
+import { pickLocale, translate, type SupportedLocale } from '@core/i18n/translations';
+import type { WorkspaceMode } from '@core/registry/ModuleCatalog';
 import { IndexedDBStorageAdapter } from '@core/storage/IndexedDBStorageAdapter';
+import { DiceTrayWidget } from '@shared/ui/DiceTrayWidget';
+import { Modal } from '@shared/ui/Modal';
 import { ToastProvider, useToast } from '@shared/ui/ToastProvider';
 import { HomeDashboard } from './HomeDashboard';
-import { LAZY_MODULES } from './moduleLoaders';
+import { LAZY_MODULES, LazyRulesGuidesModule } from './moduleLoaders';
+import { Navbar, type ActiveRoute } from './Navbar';
 import { PlayerScreenView } from './PlayerScreenView';
 import { SettingsLabView } from './SettingsLabView';
-
-type ActiveRoute = 'home' | 'settings' | ModuleId;
 
 function isPlayerScreenWindow(): boolean {
   if (typeof window === 'undefined') return false;
@@ -38,6 +29,7 @@ function AppWorkspace() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
+  const [diceModalOpen, setDiceModalOpen] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -145,7 +137,7 @@ function AppWorkspace() {
   if (bootError) {
     return (
       <div className="flex h-screen items-center justify-center bg-[var(--ui-bg)] p-6">
-        <div className="max-w-md rounded border border-[var(--ui-danger)] bg-[var(--ui-surface)] p-6 text-sm text-[var(--ui-text)]">
+        <div className="surface-modal max-w-md rounded-md p-6 text-sm text-[var(--ui-text)]">
           <p className="font-semibold text-[var(--ui-danger)]">Error de inicialización</p>
           <p className="mt-2 text-[var(--ui-text-secondary)]">{bootError}</p>
         </div>
@@ -162,123 +154,45 @@ function AppWorkspace() {
   }
 
   const ActiveLazyModule =
-    activeRoute !== 'home' && activeRoute !== 'settings' ? LAZY_MODULES[activeRoute] : undefined;
+    activeRoute !== 'home' && activeRoute !== 'settings' && activeRoute !== 'guides'
+      ? LAZY_MODULES[activeRoute]
+      : undefined;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[var(--ui-bg)] text-[var(--ui-text)]">
-      {/* Top Operational Bar */}
-      <header className="print-hidden flex h-13 shrink-0 items-center justify-between gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveRoute('home')}
-            className="flex items-center gap-2 text-left"
-          >
-            <ScrollText className="h-5 w-5 text-[var(--ui-accent)]" strokeWidth={1.75} />
-            <span className="font-display text-base font-bold tracking-wide text-[var(--ui-text)]">
-              {translate(locale, 'app.title')}
-            </span>
-          </button>
+    <div className="flex h-screen min-h-0 flex-col overflow-hidden bg-[var(--ui-bg)] text-[var(--ui-text)]">
+      <Navbar
+        activeRoute={activeRoute}
+        locale={locale}
+        workspaceMode={workspaceMode}
+        onNavigate={setActiveRoute}
+        onChangeMode={setWorkspaceMode}
+        onToggleLocale={() => setLocale((prev) => (prev === 'es' ? 'en' : 'es'))}
+        onOpenDiceModal={() => setDiceModalOpen(true)}
+        onOpenPlayerScreen={openPlayerScreen}
+      />
 
-          <nav className="hidden items-center gap-1 border-l border-[var(--ui-border)] pl-3 md:flex">
-            {(
-              [
-                ['home', translate(locale, 'nav.home'), Home],
-                ['newspaper', translate(locale, 'tools.newspaper.title'), BookOpenCheck],
-                ['rumors', translate(locale, 'tools.rumors.title'), Radio],
-                ['documents', translate(locale, 'tools.documents.title'), ScrollText],
-                ['flyers', translate(locale, 'tools.flyers.title'), Compass],
-              ] as const
-            ).map(([routeKey, label, Icon]) => (
-              <button
-                key={routeKey}
-                type="button"
-                onClick={() => setActiveRoute(routeKey)}
-                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition ${
-                  activeRoute === routeKey
-                    ? 'bg-[var(--ui-surface-elevated)] text-[var(--ui-accent)]'
-                    : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {label}
-              </button>
-            ))}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Prep vs Live Switcher */}
-          <div className="hidden rounded border border-[var(--ui-border)] bg-[var(--ui-input)] p-0.5 sm:flex">
-            <button
-              type="button"
-              onClick={() => setWorkspaceMode('prep')}
-              className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
-                workspaceMode === 'prep'
-                  ? 'bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]'
-                  : 'text-[var(--ui-text-secondary)]'
-              }`}
-            >
-              {translate(locale, 'mode.prep')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkspaceMode('live')}
-              className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
-                workspaceMode === 'live'
-                  ? 'bg-[var(--ui-accent)] text-[var(--ui-accent-ink)]'
-                  : 'text-[var(--ui-text-secondary)]'
-              }`}
-            >
-              {translate(locale, 'mode.live')}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={openPlayerScreen}
-            className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] px-2.5 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-text)]"
-            title={translate(locale, 'nav.screen')}
-          >
-            <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span className="hidden lg:inline">{translate(locale, 'nav.screen')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setLocale((prev) => (prev === 'es' ? 'en' : 'es'))}
-            className="font-mono-tech inline-flex items-center gap-1 rounded border border-[var(--ui-border-strong)] px-2 py-1.5 text-xs text-[var(--ui-text-secondary)] uppercase hover:text-[var(--ui-text)]"
-            aria-label="Cambiar idioma"
-          >
-            <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {locale}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveRoute('settings')}
-            className={`rounded border p-1.5 ${
-              activeRoute === 'settings'
-                ? 'border-[var(--ui-accent)] text-[var(--ui-accent)]'
-                : 'border-[var(--ui-border-strong)] text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-            aria-label={translate(locale, 'nav.settings')}
-          >
-            <Settings className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden">
+      <main className="min-h-0 flex-1 overflow-hidden">
         {activeRoute === 'home' && (
           <HomeDashboard
             campaign={activeCampaign}
             locale={locale}
             workspaceMode={workspaceMode}
             onOpenModule={(id) => setActiveRoute(id)}
+            onOpenGuides={() => setActiveRoute('guides')}
             onAdvanceDate={handleAdvanceDate}
           />
+        )}
+
+        {activeRoute === 'guides' && (
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm text-[var(--ui-text-secondary)]">
+                Cargando ayudas de reglas...
+              </div>
+            }
+          >
+            <LazyRulesGuidesModule campaign={activeCampaign} locale={locale} />
+          </Suspense>
         )}
 
         {activeRoute === 'settings' && (
@@ -311,6 +225,20 @@ function AppWorkspace() {
           </Suspense>
         )}
       </main>
+
+      <Modal
+        open={diceModalOpen}
+        title={pickLocale(locale, 'Bandeja de Dados', 'Dice Tray')}
+        subtitle={pickLocale(
+          locale,
+          'Disponible desde cualquier herramienta · Motor criptográfico',
+          'Available from any tool · Cryptographic RNG',
+        )}
+        size="sm"
+        onClose={() => setDiceModalOpen(false)}
+      >
+        <DiceTrayWidget locale={locale} />
+      </Modal>
     </div>
   );
 }

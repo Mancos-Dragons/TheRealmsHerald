@@ -20,6 +20,7 @@ import { eventBus } from '@core/events/EventBus';
 import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { useToast } from '@shared/ui/ToastProvider';
+import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
 import { generateRumorEntry } from './rumorsEngine';
 
 export interface RumorsModuleProps {
@@ -78,13 +79,7 @@ export default function RumorsModule({
       });
 
       const nextHistory = [entry, ...history].slice(0, 200);
-      await onSaveCampaign(
-        {
-          ...campaign,
-          rumors: { history: nextHistory },
-        },
-        'rumors',
-      );
+      await onSaveCampaign({ ...campaign, rumors: { history: nextHistory } }, 'rumors');
       setSelectedId(entry.id);
       eventBus.emit('rumor.generated', {
         campaignId: campaign.id,
@@ -105,14 +100,19 @@ export default function RumorsModule({
     await onQueueDraft({
       sourceModule: 'rumors',
       suggestedType: 'news',
-      headline:
-        locale === 'es'
-          ? `Murmullos en ${entry.town}: ${entry.npcName}`
-          : `Whispers in ${entry.town}: ${entry.npcName}`,
+      headline: pickLocale(
+        locale,
+        `Murmullos en ${entry.town}: ${entry.npcName}`,
+        `Whispers in ${entry.town}: ${entry.npcName}`,
+      ),
       body: entry.rumorText,
     });
     notify(
-      pickLocale(locale, 'Rumor enviado al Buzón de Redacción de La Voz del Conejo.', "Rumor sent to The Rabbit's Voice editorial inbox."),
+      pickLocale(
+        locale,
+        'Rumor enviado al Buzón de Redacción de La Voz del Conejo.',
+        "Rumor sent to The Rabbit's Voice editorial inbox.",
+      ),
       'success',
     );
   }
@@ -121,12 +121,16 @@ export default function RumorsModule({
     broadcastPlayerProjection({
       campaignId: campaign.id,
       kind: 'rumor',
-      title: locale === 'es' ? `Oído en ${entry.town}` : `Overheard in ${entry.town}`,
+      title: pickLocale(locale, `Oído en ${entry.town}`, `Overheard in ${entry.town}`),
       subtitle: `${entry.npcName} · ${entry.npcRole}`,
       rawBody: entry.rumorText,
     });
     notify(
-      pickLocale(locale, 'Rumor público proyectado en Segunda Pantalla (Notas del DM ocultas).', 'Public rumor projected to Second Screen (GM notes kept private).'),
+      pickLocale(
+        locale,
+        'Rumor público proyectado en Segunda Pantalla (Notas del DM ocultas).',
+        'Public rumor projected to Second Screen (GM notes kept private).',
+      ),
       'success',
     );
   }
@@ -140,22 +144,23 @@ export default function RumorsModule({
   }
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-hidden lg:grid-cols-[360px_1fr]">
-      {/* Left Control Column */}
-      <aside className="flex flex-col border-b border-[var(--ui-border)] bg-[var(--ui-surface)] lg:border-r lg:border-b-0">
-        <div className="border-b border-[var(--ui-border)] px-5 py-4">
-          <div className="flex items-center gap-2 text-[var(--ui-accent)]">
-            <Ear className="h-4 w-4" strokeWidth={1.75} />
-            <span className="font-mono-tech text-xs tracking-wider uppercase">
+    <ToolWorkspaceLayout
+      stageClassName="surface-workbench"
+      sidebarHeader={
+        <div className="px-5 py-3.5">
+          <div className="flex items-center gap-1.5 text-[var(--ui-accent)]">
+            <Ear className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span className="font-mono-tech text-[11px] tracking-wider uppercase">
               {pickLocale(locale, 'Mesa en Vivo', 'Live Table')}
             </span>
           </div>
-          <h1 className="font-display mt-1 text-xl font-bold text-[var(--ui-text)]">
+          <h1 className="font-display mt-0.5 text-lg font-bold text-[var(--ui-text)]">
             {pickLocale(locale, 'Susurros de Taberna', 'Tavern Whispers')}
           </h1>
         </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      }
+      sidebarBody={
+        <div className="space-y-4">
           <div>
             <label htmlFor="rumor-town" className="mb-1 block text-xs font-medium text-[var(--ui-text-secondary)]">
               {pickLocale(locale, 'Pueblo o ciudad', 'Town / City')}
@@ -166,7 +171,7 @@ export default function RumorsModule({
               value={town}
               onChange={(e) => setTown(e.target.value)}
               placeholder={pickLocale(locale, 'Ej: Vado Verde', 'e.g. Greenford')}
-              className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]"
+              className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
             />
           </div>
 
@@ -181,7 +186,7 @@ export default function RumorsModule({
                 value={npcName}
                 onChange={(e) => setNpcName(e.target.value)}
                 placeholder="Ej: Silas"
-                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]"
+                className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
               />
             </div>
             <div>
@@ -194,7 +199,7 @@ export default function RumorsModule({
                 value={npcRole}
                 onChange={(e) => setNpcRole(e.target.value)}
                 placeholder={pickLocale(locale, 'Ej: Herrero', 'e.g. Blacksmith')}
-                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm text-[var(--ui-text)] placeholder:text-[var(--ui-text-muted)]"
+                className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
               />
             </div>
           </div>
@@ -208,7 +213,7 @@ export default function RumorsModule({
                 id="rumor-cat"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as RumorCategory)}
-                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-2 text-sm text-[var(--ui-text)]"
+                className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
               >
                 {(Object.keys(CATEGORY_LABELS) as RumorCategory[]).map((key) => (
                   <option key={key} value={key}>
@@ -225,7 +230,7 @@ export default function RumorsModule({
                 id="rumor-veracity"
                 value={veracity}
                 onChange={(e) => setVeracity(e.target.value as RumorVeracity)}
-                className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-2 text-sm text-[var(--ui-text)]"
+                className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
               >
                 {(Object.keys(VERACITY_LABELS) as RumorVeracity[]).map((key) => (
                   <option key={key} value={key}>
@@ -236,19 +241,6 @@ export default function RumorsModule({
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={() => void handleGenerate()}
-            className="flex w-full items-center justify-center gap-2 rounded bg-[var(--ui-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)] disabled:opacity-60"
-          >
-            <Dices className="h-4 w-4" strokeWidth={1.75} />
-            {isGenerating
-              ? pickLocale(locale, 'Generando...', 'Generating...')
-              : pickLocale(locale, 'Generar rumor', 'Generate rumor')}
-          </button>
-
-          {/* Saved History List */}
           <div className="border-t border-[var(--ui-border)] pt-4">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
@@ -260,7 +252,7 @@ export default function RumorsModule({
             </div>
             {history.length === 0 ? (
               <p className="text-xs text-[var(--ui-text-muted)]">
-                {pickLocale(locale, 'Aún no hay rumores en esta campaña.', 'No rumors recorded in this campaign yet.')}
+                {pickLocale(locale, 'Aún no hay rumores en esta campaña.', 'No rumors recorded yet.')}
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -276,8 +268,10 @@ export default function RumorsModule({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold">{item.town} · {item.npcName}</span>
-                        <span className="font-mono-tech shrink-0 text-[10px] uppercase text-[var(--ui-text-muted)]">
+                        <span className="truncate font-semibold">
+                          {item.town} · {item.npcName}
+                        </span>
+                        <span className="font-mono-tech shrink-0 text-[10px] text-[var(--ui-text-muted)] uppercase">
                           {VERACITY_LABELS[item.veracity][locale]}
                         </span>
                       </div>
@@ -289,112 +283,129 @@ export default function RumorsModule({
             )}
           </div>
         </div>
-      </aside>
+      }
+      sidebarFooter={
+        <div className="p-3.5">
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={() => void handleGenerate()}
+            className="btn-brass flex w-full items-center justify-center gap-2 rounded px-4 py-2.5 text-xs font-semibold disabled:opacity-60"
+          >
+            <Dices className="h-4 w-4" strokeWidth={1.75} />
+            {isGenerating
+              ? pickLocale(locale, 'Generando...', 'Generating...')
+              : pickLocale(locale, 'Generar rumor', 'Generate rumor')}
+          </button>
+        </div>
+      }
+      stageContent={
+        <div className="flex h-full flex-col p-6 lg:p-8">
+          {!activeRumor ? (
+            <div className="surface-raised m-auto max-w-md rounded-md p-8 text-center">
+              <Ear className="mx-auto mb-3 h-7 w-7 text-[var(--ui-text-muted)]" strokeWidth={1.5} />
+              <h2 className="font-display text-base font-bold text-[var(--ui-text)]">
+                {pickLocale(locale, 'Listo para improvisar en taberna', 'Ready for tavern improv')}
+              </h2>
+              <p className="mt-1.5 text-sm text-[var(--ui-text-secondary)]">
+                {pickLocale(
+                  locale,
+                  'Genera un rumor procedural 100% offline. Las notas privadas del DM permanecen separadas de la proyección a jugadores.',
+                  'Generate an offline procedural rumor. Private GM notes remain separated from player projection.',
+                )}
+              </p>
+            </div>
+          ) : (
+            <div className="mx-auto w-full max-w-2xl space-y-5">
+              <div className="surface-raised rounded-md p-6">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
+                  <div>
+                    <span className="font-mono-tech text-xs tracking-wider text-[var(--ui-accent)] uppercase">
+                      {activeRumor.town} · {CATEGORY_LABELS[activeRumor.category][locale]}
+                    </span>
+                    <h2 className="mt-0.5 text-lg font-semibold text-[var(--ui-text)]">
+                      {activeRumor.npcName} ({activeRumor.npcRole})
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleProjectRumor(activeRumor)}
+                      className="btn-slate inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium"
+                    >
+                      <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {pickLocale(locale, 'Proyectar público', 'Project public')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSendToPress(activeRumor)}
+                      className="btn-brass inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <Newspaper className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {pickLocale(locale, 'Enviar a Prensa', 'Send to Press')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(activeRumor.id)}
+                      className="btn-slate rounded p-1.5 text-[var(--ui-text-muted)] hover:border-[var(--ui-danger)] hover:text-[var(--ui-danger)]"
+                      aria-label={pickLocale(locale, 'Eliminar rumor', 'Delete rumor')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                </div>
 
-      {/* Main Inspection & Live Action Pane */}
-      <section className="flex flex-col overflow-y-auto bg-[var(--ui-bg)] p-6 lg:p-8">
-        {!activeRumor ? (
-          <div className="m-auto max-w-md border border-dashed border-[var(--ui-border-strong)] p-8 text-center">
-            <Ear className="mx-auto mb-3 h-7 w-7 text-[var(--ui-text-muted)]" strokeWidth={1.5} />
-            <h2 className="text-base font-semibold text-[var(--ui-text)]">
-              {pickLocale(locale, 'Listo para improvisar en taberna', 'Ready for tavern improv')}
-            </h2>
-            <p className="mt-1.5 text-sm text-[var(--ui-text-secondary)]">
-              {pickLocale(locale, 'Genera un rumor procedural 100% offline. Las notas privadas del DM permanecen separadas de la proyección a jugadores.', 'Generate an offline procedural rumor. Private GM notes remain separated from player projection.')}
-            </p>
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-2xl space-y-6">
-            {/* Public Rumor Block */}
-            <div className="rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] p-6">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border)] pb-3">
-                <div>
-                  <span className="font-mono-tech text-xs tracking-wider text-[var(--ui-accent)] uppercase">
-                    {activeRumor.town} · {CATEGORY_LABELS[activeRumor.category][locale]}
-                  </span>
-                  <h2 className="mt-0.5 text-lg font-semibold text-[var(--ui-text)]">
-                    {activeRumor.npcName} ({activeRumor.npcRole})
-                  </h2>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleProjectRumor(activeRumor)}
-                    className="inline-flex items-center gap-1.5 rounded border border-[var(--ui-border-strong)] px-3 py-1.5 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
-                  >
-                    <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {pickLocale(locale, 'Proyectar público', 'Project public')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleSendToPress(activeRumor)}
-                    className="inline-flex items-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
-                  >
-                    <Newspaper className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {pickLocale(locale, 'Enviar a Prensa', 'Send to Press')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(activeRumor.id)}
-                    className="rounded border border-[var(--ui-border)] p-1.5 text-[var(--ui-text-muted)] hover:border-[var(--ui-danger)] hover:text-[var(--ui-danger)]"
-                    aria-label={pickLocale(locale, 'Eliminar rumor', 'Delete rumor')}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
-                </div>
+                <blockquote
+                  data-testid="rumor-public-text"
+                  className="border-l-2 border-[var(--ui-accent)] pl-4 text-base leading-relaxed text-[var(--ui-text)] italic"
+                >
+                  “{activeRumor.rumorText}”
+                </blockquote>
               </div>
 
-              <blockquote
-                data-testid="rumor-public-text"
-                className="border-l-2 border-[var(--ui-accent)] pl-4 text-base leading-relaxed text-[var(--ui-text)] italic"
-              >
-                “{activeRumor.rumorText}”
-              </blockquote>
-            </div>
-
-            {/* Strictly Isolated Private GM Section */}
-            <div className="rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} />
-                  <h3 className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
-                    {pickLocale(locale, 'Solo DM · Gancho y Veracidad', 'GM Only · Hook & Veracity')}
-                  </h3>
-                  <span className="rounded border border-[var(--ui-border-strong)] px-2 py-0.5 font-mono-tech text-[11px] text-[var(--ui-text)]">
-                    {VERACITY_LABELS[activeRumor.veracity][locale]}
-                  </span>
+              <div className="surface-raised rounded-md p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-[var(--ui-text-muted)]" strokeWidth={1.75} />
+                    <h3 className="text-xs font-semibold tracking-wider text-[var(--ui-text-secondary)] uppercase">
+                      {pickLocale(locale, 'Solo DM · Gancho y Veracidad', 'GM Only · Hook & Veracity')}
+                    </h3>
+                    <span className="font-mono-tech rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2 py-0.5 text-[11px] text-[var(--ui-text)]">
+                      {VERACITY_LABELS[activeRumor.veracity][locale]}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDmNotes((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
+                  >
+                    {showDmNotes ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {pickLocale(locale, 'Ocultar', 'Hide')}
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {pickLocale(locale, 'Mostrar', 'Show')}
+                      </>
+                    )}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDmNotes((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
-                >
-                  {showDmNotes ? (
-                    <>
-                      <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      {pickLocale(locale, 'Ocultar', 'Hide')}
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      {pickLocale(locale, 'Mostrar', 'Show')}
-                    </>
-                  )}
-                </button>
-              </div>
 
-              {showDmNotes && (
-                <p
-                  data-testid="rumor-dm-notes"
-                  className="mt-3 text-sm leading-relaxed text-[var(--ui-text-secondary)]"
-                >
-                  {activeRumor.dmNotes}
-                </p>
-              )}
+                {showDmNotes && (
+                  <p
+                    data-testid="rumor-dm-notes"
+                    className="mt-3 text-sm leading-relaxed text-[var(--ui-text-secondary)]"
+                  >
+                    {activeRumor.dmNotes}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
-      </section>
-    </div>
+          )}
+        </div>
+      }
+    />
   );
 }

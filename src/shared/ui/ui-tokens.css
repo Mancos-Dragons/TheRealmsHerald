@@ -1,27 +1,30 @@
 @import 'tailwindcss';
 
 :root {
-  /* 60% Calibrated Neutral Surfaces (DM Desk) */
-  --ui-bg: #121417;
-  --ui-surface: #1a1d22;
-  --ui-surface-elevated: #22262d;
-  --ui-input: #14171b;
+  /* 60% Warm Tabletop Workbench Surfaces (calibrated obsidian/walnut, not cold AI dark blue) */
+  --ui-bg: #141311;
+  --ui-surface: #1e1c19;
+  --ui-surface-elevated: #272420;
+  --ui-input: #12110f;
 
-  /* 30% Structure & Secondary Typography (WCAG 2.2 AA verified >= 4.5:1) */
-  --ui-border: #2c323b;
-  --ui-border-strong: #3d4552;
-  --ui-text: #eceef2;
-  --ui-text-secondary: #a5aebd;
-  --ui-text-muted: #8b95a5;
+  /* 30% Structure & Secondary Typography (WCAG 2.2 AA >= 4.5:1) */
+  --ui-border: #302c26;
+  --ui-border-strong: #464037;
+  --ui-bevel-light: rgba(255, 244, 224, 0.085);
+  --ui-bevel-dark: rgba(0, 0, 0, 0.58);
+  --ui-text: #f0ece4;
+  --ui-text-secondary: #b5aca0;
+  --ui-text-muted: #938a7e;
 
-  /* 10% Single Functional Accent */
-  --ui-accent: #d9822b;
-  --ui-accent-hover: #e5943e;
-  --ui-accent-ink: #121417;
+  /* 10% Single Functional Accent — Burnished Brass */
+  --ui-accent: #d4832a;
+  --ui-accent-hover: #e3953d;
+  --ui-accent-deep: #9c5b16;
+  --ui-accent-ink: #161310;
 
   /* Semantic Status Only */
-  --ui-success: #2ea06f;
-  --ui-danger: #d94c4c;
+  --ui-success: #3aa374;
+  --ui-danger: #d6514b;
 
   /* Typography */
   --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
@@ -60,6 +63,109 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* Tactile Physical Depth & Volume Utilities */
+.surface-workbench {
+  background-color: var(--ui-bg);
+  background-image: radial-gradient(circle at 50% 0%, rgba(212, 131, 42, 0.045), transparent 60%);
+}
+
+.surface-raised {
+  background: linear-gradient(180deg, #23201c 0%, #1c1a17 100%);
+  border: 1px solid var(--ui-border);
+  box-shadow:
+    inset 0 1px 0 var(--ui-bevel-light),
+    0 6px 16px rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.surface-modal {
+  background: linear-gradient(180deg, #282420 0%, #1d1b18 100%);
+  border: 1px solid var(--ui-border-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 224, 0.12),
+    0 24px 54px rgba(0, 0, 0, 0.72),
+    0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+.surface-recessed {
+  background-color: var(--ui-input);
+  border: 1px solid var(--ui-border);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.52),
+    0 1px 0 rgba(255, 244, 224, 0.04);
+}
+
+.btn-brass {
+  background: linear-gradient(180deg, #de8e35 0%, #c4741f 100%);
+  color: var(--ui-accent-ink);
+  border: 1px solid #e7a04d;
+  border-bottom-color: #7c450d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 232, 0.35),
+    0 2px 4px rgba(0, 0, 0, 0.45);
+  transition: filter 0.12s ease, transform 0.08s ease;
+}
+
+.btn-brass:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.btn-brass:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.btn-slate {
+  background: linear-gradient(180deg, #2c2823 0%, #221f1b 100%);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border-strong);
+  border-bottom-color: #12100e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 224, 0.08),
+    0 2px 4px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.08s ease;
+}
+
+.btn-slate:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+}
+
+.btn-slate:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Tactile Dice Throw Physics Animation */
+@keyframes die-toss {
+  0% {
+    opacity: 0.25;
+    transform: translate(-26px, -22px) rotate(-190deg) scale(0.72);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(6px, 5px) rotate(85deg) scale(1.08);
+  }
+  70% {
+    transform: translate(-3px, -4px) rotate(-24deg) scale(0.96);
+  }
+  88% {
+    transform: translate(1px, 2px) rotate(8deg) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.animate-die-toss {
+  animation: die-toss 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-die-toss {
+    animation: none;
+  }
+}
+
 /* Subtle technical scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
@@ -73,10 +179,9 @@ body,
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #525c6c;
+  background: #5c5448;
 }
 
-/* Consistent focus ring for keyboard accessibility */
 :focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;

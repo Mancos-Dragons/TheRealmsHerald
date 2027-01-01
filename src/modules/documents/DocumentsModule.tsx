@@ -25,6 +25,7 @@ import { printDiegeticElement } from '@shared/print/PrintService';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { SafeHtml } from '@shared/ui/SafeHtml';
 import { useToast } from '@shared/ui/ToastProvider';
+import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
 
 export interface DocumentsModuleProps {
   readonly campaign: Campaign;
@@ -49,6 +50,7 @@ export default function DocumentsModule({
   const { notify } = useToast();
   const printRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(0.75);
+  const [sidebarTab, setSidebarTab] = useState<'content' | 'style'>('content');
 
   const items = campaign.documents.items;
   const activeDoc =
@@ -56,13 +58,7 @@ export default function DocumentsModule({
 
   async function persistDocuments(nextItems: DocumentItem[], nextActiveId: string | null): Promise<void> {
     await onSaveCampaign(
-      {
-        ...campaign,
-        documents: {
-          activeDocumentId: nextActiveId,
-          items: nextItems,
-        },
-      },
+      { ...campaign, documents: { activeDocumentId: nextActiveId, items: nextItems } },
       'documents',
     );
   }
@@ -74,8 +70,10 @@ export default function DocumentsModule({
       ...patch,
       updatedAt: new Date().toISOString(),
     };
-    const nextItems = items.map((doc) => (doc.id === updatedDoc.id ? updatedDoc : doc));
-    await persistDocuments(nextItems, updatedDoc.id);
+    await persistDocuments(
+      items.map((doc) => (doc.id === updatedDoc.id ? updatedDoc : doc)),
+      updatedDoc.id,
+    );
   }
 
   async function handleCreateDocument(): Promise<void> {
@@ -87,7 +85,11 @@ export default function DocumentsModule({
   async function handleDeleteDocument(): Promise<void> {
     if (!activeDoc || items.length <= 1) {
       notify(
-        pickLocale(locale, 'Debe quedar al menos un documento en el archivo.', 'At least one document must remain in the archive.'),
+        pickLocale(
+          locale,
+          'Debe quedar al menos un documento en el archivo.',
+          'At least one document must remain.',
+        ),
         'info',
       );
       return;
@@ -101,7 +103,7 @@ export default function DocumentsModule({
     try {
       const dataUrl = await readAndCompressImageFile(file);
       await updateActiveDocument({ customSealImage: dataUrl });
-      notify(pickLocale(locale, 'Sello personalizado cargado y optimizado.', 'Custom seal loaded.'), 'success');
+      notify(pickLocale(locale, 'Sello personalizado optimizado.', 'Custom seal loaded.'), 'success');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Error cargando sello.', 'error');
     }
@@ -135,117 +137,99 @@ export default function DocumentsModule({
       rawBody: activeDoc.body,
       themeClass: `${activeDoc.texture} ${activeDoc.font}`,
     });
-    notify(
-      pickLocale(locale, 'Documento proyectado en Segunda Pantalla.', 'Document projected to players.'),
-      'success',
-    );
+    notify(pickLocale(locale, 'Documento proyectado en Segunda Pantalla.', 'Document projected.'), 'success');
   }
 
   const SealIcon = activeDoc ? SEAL_ICONS[activeDoc.sealEmblem] : Crown;
   const textScale = activeDoc && activeDoc.body.length > 900 ? 0.82 : 1;
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-hidden lg:grid-cols-[360px_1fr]">
-      <aside className="flex flex-col border-b border-[var(--ui-border)] bg-[var(--ui-surface)] lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between border-b border-[var(--ui-border)] px-5 py-4">
-          <div>
-            <span className="font-mono-tech text-xs tracking-wider text-[var(--ui-accent)] uppercase">
-              {pickLocale(locale, 'Imprenta y Entregables', 'Press & Handouts')}
-            </span>
-            <h1 className="font-display mt-0.5 text-xl font-bold text-[var(--ui-text)]">
-              {pickLocale(locale, 'Escriba Real', 'Royal Scribe')}
-            </h1>
+    <ToolWorkspaceLayout
+      sidebarHeader={
+        <div className="space-y-3 px-5 py-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="font-mono-tech text-[11px] tracking-wider text-[var(--ui-accent)] uppercase">
+                {pickLocale(locale, 'Imprenta y Entregables', 'Press & Handouts')}
+              </span>
+              <h1 className="font-display text-lg font-bold text-[var(--ui-text)]">
+                {pickLocale(locale, 'Escriba Real', 'Royal Scribe')}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCreateDocument()}
+              className="btn-slate inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {pickLocale(locale, 'Nuevo', 'New')}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleCreateDocument()}
-            className="inline-flex items-center gap-1 rounded border border-[var(--ui-border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {pickLocale(locale, 'Nuevo', 'New')}
-          </button>
-        </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {/* Document Selector */}
+          <div className="surface-recessed grid grid-cols-2 gap-1 rounded p-1">
+            <button
+              type="button"
+              onClick={() => setSidebarTab('content')}
+              className={`rounded py-1.5 text-xs font-semibold ${
+                sidebarTab === 'content' ? 'btn-brass' : 'text-[var(--ui-text-secondary)]'
+              }`}
+            >
+              {pickLocale(locale, 'Contenido', 'Content')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('style')}
+              className={`rounded py-1.5 text-xs font-semibold ${
+                sidebarTab === 'style' ? 'btn-brass' : 'text-[var(--ui-text-secondary)]'
+              }`}
+            >
+              {pickLocale(locale, 'Papel y Sello', 'Paper & Seal')}
+            </button>
+          </div>
+        </div>
+      }
+      sidebarBody={
+        <div className="space-y-4">
           <div className="flex items-center gap-2">
             <select
               aria-label={pickLocale(locale, 'Documento activo', 'Active document')}
               value={activeDoc?.id ?? ''}
               onChange={(e) => void persistDocuments(items, e.target.value)}
-              className="flex-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+              className="surface-recessed flex-1 rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
             >
               {items.map((doc) => (
                 <option key={doc.id} value={doc.id}>
-                  {doc.title || (pickLocale(locale, 'Sin título', 'Untitled'))} ({doc.type})
+                  {doc.title || pickLocale(locale, 'Sin título', 'Untitled')} ({doc.type})
                 </option>
               ))}
             </select>
             <button
               type="button"
               onClick={() => void handleDeleteDocument()}
-              className="rounded border border-[var(--ui-border)] p-1.5 text-[var(--ui-text-muted)] hover:border-[var(--ui-danger)] hover:text-[var(--ui-danger)]"
+              className="btn-slate rounded p-1.5 text-[var(--ui-text-muted)] hover:border-[var(--ui-danger)] hover:text-[var(--ui-danger)]"
               aria-label={pickLocale(locale, 'Eliminar documento', 'Delete document')}
             >
               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
           </div>
 
-          {activeDoc && (
+          {activeDoc && sidebarTab === 'content' && (
             <>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="doc-type" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                    {pickLocale(locale, 'Formato', 'Format')}
-                  </label>
-                  <select
-                    id="doc-type"
-                    value={activeDoc.type}
-                    onChange={(e) =>
-                      void updateActiveDocument({
-                        type: e.target.value as DocumentItem['type'],
-                      })
-                    }
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-2 text-sm text-[var(--ui-text)]"
-                  >
-                    <option value="decree">{pickLocale(locale, 'Decreto Real', 'Royal Decree')}</option>
-                    <option value="letter">{pickLocale(locale, 'Carta Manuscrita', 'Letter')}</option>
-                    <option value="contract">{pickLocale(locale, 'Contrato / Edicto', 'Contract')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="doc-texture" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                    {pickLocale(locale, 'Papel', 'Paper')}
-                  </label>
-                  <select
-                    id="doc-texture"
-                    value={activeDoc.texture}
-                    onChange={(e) =>
-                      void updateActiveDocument({ texture: e.target.value as PaperTexture })
-                    }
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-2 text-sm text-[var(--ui-text)]"
-                  >
-                    <option value="texture-clean">{pickLocale(locale, 'Pergamino Real', 'Royal Parchment')}</option>
-                    <option value="texture-gritty">{pickLocale(locale, 'Panfleto Sucio', 'Gritty Paper')}</option>
-                    <option value="texture-magic">{pickLocale(locale, 'Hoja Arcana', 'Arcane Sheet')}</option>
-                  </select>
-                </div>
-              </div>
-
               <div>
-                <label htmlFor="doc-font" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Tipografía editorial', 'Typography')}
+                <label htmlFor="doc-type" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                  {pickLocale(locale, 'Formato oficial', 'Document format')}
                 </label>
                 <select
-                  id="doc-font"
-                  value={activeDoc.font}
+                  id="doc-type"
+                  value={activeDoc.type}
                   onChange={(e) =>
-                    void updateActiveDocument({ font: e.target.value as DocumentItem['font'] })
+                    void updateActiveDocument({ type: e.target.value as DocumentItem['type'] })
                   }
-                  className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-2 text-sm text-[var(--ui-text)]"
+                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
                 >
-                  <option value="font-royal">{pickLocale(locale, 'Corte Real (Cinzel)', 'Royal Court (Cinzel)')}</option>
-                  <option value="font-script">{pickLocale(locale, 'Manuscrito (Special Elite)', 'Script (Special Elite)')}</option>
+                  <option value="decree">{pickLocale(locale, 'Decreto Real', 'Royal Decree')}</option>
+                  <option value="letter">{pickLocale(locale, 'Carta Manuscrita', 'Letter')}</option>
+                  <option value="contract">{pickLocale(locale, 'Contrato / Edicto', 'Contract')}</option>
                 </select>
               </div>
 
@@ -258,7 +242,7 @@ export default function DocumentsModule({
                   type="text"
                   value={activeDoc.title}
                   onChange={(e) => void updateActiveDocument({ title: e.target.value })}
-                  className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm text-[var(--ui-text)]"
+                  className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
                 />
               </div>
 
@@ -268,10 +252,10 @@ export default function DocumentsModule({
                 </label>
                 <textarea
                   id="doc-body"
-                  rows={6}
+                  rows={7}
                   value={activeDoc.body}
                   onChange={(e) => void updateActiveDocument({ body: e.target.value })}
-                  className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm leading-relaxed text-[var(--ui-text)]"
+                  className="surface-recessed w-full rounded px-3 py-2 text-sm leading-relaxed text-[var(--ui-text)]"
                 />
               </div>
 
@@ -284,12 +268,51 @@ export default function DocumentsModule({
                   type="text"
                   value={activeDoc.signature}
                   onChange={(e) => void updateActiveDocument({ signature: e.target.value })}
-                  className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-sm text-[var(--ui-text)]"
+                  className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
                 />
+              </div>
+            </>
+          )}
+
+          {activeDoc && sidebarTab === 'style' && (
+            <>
+              <div>
+                <label htmlFor="doc-texture" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                  {pickLocale(locale, 'Textura del papel', 'Paper texture')}
+                </label>
+                <select
+                  id="doc-texture"
+                  value={activeDoc.texture}
+                  onChange={(e) =>
+                    void updateActiveDocument({ texture: e.target.value as PaperTexture })
+                  }
+                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
+                >
+                  <option value="texture-clean">{pickLocale(locale, 'Pergamino Real', 'Royal Parchment')}</option>
+                  <option value="texture-gritty">{pickLocale(locale, 'Panfleto Sucio', 'Gritty Paper')}</option>
+                  <option value="texture-magic">{pickLocale(locale, 'Hoja Arcana', 'Arcane Sheet')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="doc-font" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
+                  {pickLocale(locale, 'Tipografía editorial', 'Typography')}
+                </label>
+                <select
+                  id="doc-font"
+                  value={activeDoc.font}
+                  onChange={(e) =>
+                    void updateActiveDocument({ font: e.target.value as DocumentItem['font'] })
+                  }
+                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
+                >
+                  <option value="font-royal">{pickLocale(locale, 'Corte Real (Cinzel)', 'Royal Court (Cinzel)')}</option>
+                  <option value="font-script">{pickLocale(locale, 'Manuscrito (Special Elite)', 'Script (Special Elite)')}</option>
+                </select>
               </div>
 
               {activeDoc.type === 'decree' && (
-                <div className="space-y-2 rounded border border-[var(--ui-border)] bg-[var(--ui-input)] p-3">
+                <div className="surface-recessed space-y-2.5 rounded p-3.5">
                   <span className="block text-xs font-semibold text-[var(--ui-text-secondary)]">
                     {pickLocale(locale, 'Sello de lacre', 'Wax seal')}
                   </span>
@@ -316,9 +339,9 @@ export default function DocumentsModule({
                       );
                     })}
                   </div>
-                  <label className="mt-2 flex cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-[var(--ui-border-strong)] px-3 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-text)]">
+                  <label className="btn-slate flex cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-2 text-xs">
                     <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {pickLocale(locale, 'Subir emblema propio (PNG/JPG/WebP)', 'Upload custom seal')}
+                    {pickLocale(locale, 'Subir emblema propio', 'Upload custom seal')}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -331,12 +354,13 @@ export default function DocumentsModule({
             </>
           )}
         </div>
-
-        <div className="grid grid-cols-2 gap-2 border-t border-[var(--ui-border)] p-4">
+      }
+      sidebarFooter={
+        <div className="grid grid-cols-2 gap-2 p-3.5">
           <button
             type="button"
             onClick={handleProject}
-            className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--ui-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
+            className="btn-slate inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium"
           >
             <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
             {pickLocale(locale, 'Proyectar', 'Project')}
@@ -344,17 +368,15 @@ export default function DocumentsModule({
           <button
             type="button"
             onClick={() => void handlePrint()}
-            className="inline-flex items-center justify-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+            className="btn-brass inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-semibold"
           >
             <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
             {pickLocale(locale, 'Imprimir / PDF', 'Print / PDF')}
           </button>
         </div>
-      </aside>
-
-      {/* Diegetic A4 Preview Stage */}
-      <section className="diegetic-stage flex flex-col overflow-hidden">
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4">
+      }
+      stageToolbar={
+        <>
           <span className="font-mono-tech text-xs text-[var(--ui-text-muted)] uppercase">
             A4 · 210 × 297 mm
           </span>
@@ -362,7 +384,7 @@ export default function DocumentsModule({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
-              className="rounded border border-[var(--ui-border)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
+              className="btn-slate rounded px-2 py-0.5 text-xs"
             >
               -
             </button>
@@ -372,14 +394,15 @@ export default function DocumentsModule({
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.2, Number((z + 0.1).toFixed(2))))}
-              className="rounded border border-[var(--ui-border)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
+              className="btn-slate rounded px-2 py-0.5 text-xs"
             >
               +
             </button>
           </div>
-        </div>
-
-        <div className="flex-1 overflow-auto p-8">
+        </>
+      }
+      stageContent={
+        <div className="p-8">
           {activeDoc && (
             <div className="flex justify-center">
               <div ref={printRef} style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
@@ -423,7 +446,7 @@ export default function DocumentsModule({
             </div>
           )}
         </div>
-      </section>
-    </div>
+      }
+    />
   );
 }

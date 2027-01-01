@@ -8,6 +8,7 @@ export type RandomIntProvider = (minInclusive: number, maxInclusive: number) => 
 
 export interface DiceRollResult {
   readonly expression: string;
+  readonly sides: number;
   readonly rolls: readonly number[];
   readonly keptRolls: readonly number[];
   readonly modifier: number;
@@ -97,6 +98,7 @@ export class DiceEngine {
 
     return {
       expression: expression.replace(/\s+/g, '').toLowerCase(),
+      sides: spec.sides,
       rolls,
       keptRolls,
       modifier: spec.modifier,

@@ -27,6 +27,7 @@ import { readAndCompressImageFile } from '@core/storage/ImageAssetService';
 import { printDiegeticElement } from '@shared/print/PrintService';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
 import { useToast } from '@shared/ui/ToastProvider';
+import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
 
 export interface FlyersModuleProps {
   readonly campaign: Campaign;
@@ -100,13 +101,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
 
   async function persistFlyers(nextItems: FlyerItem[], nextActiveId: string | null): Promise<void> {
     await onSaveCampaign(
-      {
-        ...campaign,
-        flyers: {
-          activeFlyerId: nextActiveId,
-          items: nextItems,
-        },
-      },
+      { ...campaign, flyers: { activeFlyerId: nextActiveId, items: nextItems } },
       'flyers',
     );
   }
@@ -132,8 +127,9 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
 
   async function handleUpdateElement(id: string, patch: Partial<FlyerElement>): Promise<void> {
     if (!activeFlyer) return;
-    const nextElements = activeFlyer.elements.map((el) => (el.id === id ? { ...el, ...patch } : el));
-    await updateActiveFlyer({ elements: nextElements });
+    await updateActiveFlyer({
+      elements: activeFlyer.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
+    });
   }
 
   async function handleRemoveElement(id: string): Promise<void> {
@@ -199,12 +195,10 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
     if (!canvas) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const canvasRect = canvas.getBoundingClientRect();
-    const elX = (event.clientX - canvasRect.left) / zoom;
-    const elY = (event.clientY - canvasRect.top) / zoom;
     dragStateRef.current = {
       id: element.id,
-      offsetX: elX - element.x,
-      offsetY: elY - element.y,
+      offsetX: (event.clientX - canvasRect.left) / zoom - element.x,
+      offsetY: (event.clientY - canvasRect.top) / zoom - element.y,
     };
     setSelectedElId(element.id);
   }
@@ -212,17 +206,12 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>): void {
     const drag = dragStateRef.current;
     const canvas = canvasRef.current;
-    if (!drag || !canvas || !activeFlyer) return;
-
+    if (!drag || !canvas) return;
     const canvasRect = canvas.getBoundingClientRect();
-    const nextX = Math.round((event.clientX - canvasRect.left) / zoom - drag.offsetX);
-    const nextY = Math.round((event.clientY - canvasRect.top) / zoom - drag.offsetY);
-    const boundedX = Math.max(-100, Math.min(900, nextX));
-    const boundedY = Math.max(-100, Math.min(1300, nextY));
-
-    const elNode = event.currentTarget;
-    elNode.style.left = `${boundedX}px`;
-    elNode.style.top = `${boundedY}px`;
+    const boundedX = Math.max(-100, Math.min(900, Math.round((event.clientX - canvasRect.left) / zoom - drag.offsetX)));
+    const boundedY = Math.max(-100, Math.min(1300, Math.round((event.clientY - canvasRect.top) / zoom - drag.offsetY)));
+    event.currentTarget.style.left = `${boundedX}px`;
+    event.currentTarget.style.top = `${boundedY}px`;
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -236,10 +225,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
 
   async function handlePrint(): Promise<void> {
     if (!printRef.current || !activeFlyer) return;
-    await printDiegeticElement({
-      title: activeFlyer.name,
-      sourceElement: printRef.current,
-    });
+    await printDiegeticElement({ title: activeFlyer.name, sourceElement: printRef.current });
     eventBus.emit('handout.published', {
       campaignId: campaign.id,
       sourceModule: 'flyers',
@@ -264,21 +250,18 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
       imageUrl: firstImage,
       themeClass: activeFlyer.texture,
     });
-    notify(
-      pickLocale(locale, 'Panfleto proyectado en Segunda Pantalla.', 'Flyer projected to players.'),
-      'success',
-    );
+    notify(pickLocale(locale, 'Panfleto proyectado en Segunda Pantalla.', 'Flyer projected.'), 'success');
   }
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-hidden lg:grid-cols-[360px_1fr]">
-      <aside className="flex flex-col border-b border-[var(--ui-border)] bg-[var(--ui-surface)] lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between border-b border-[var(--ui-border)] px-5 py-4">
+    <ToolWorkspaceLayout
+      sidebarHeader={
+        <div className="flex items-center justify-between gap-2 px-5 py-3.5">
           <div>
-            <span className="font-mono-tech text-xs tracking-wider text-[var(--ui-accent)] uppercase">
+            <span className="font-mono-tech text-[11px] tracking-wider text-[var(--ui-accent)] uppercase">
               {pickLocale(locale, 'Canvas Táctil · Persistente', 'Touch Canvas · Saved')}
             </span>
-            <h1 className="font-display mt-0.5 text-xl font-bold text-[var(--ui-text)]">
+            <h1 className="font-display text-lg font-bold text-[var(--ui-text)]">
               {pickLocale(locale, 'Pregonero Visual', 'Visual Town Crier')}
             </h1>
           </div>
@@ -288,14 +271,15 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
               const created = createDefaultFlyer();
               void persistFlyers([created, ...flyers], created.id);
             }}
-            className="inline-flex items-center gap-1 rounded border border-[var(--ui-border-strong)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
+            className="btn-slate inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-xs font-medium"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             {pickLocale(locale, 'Nuevo', 'New')}
           </button>
         </div>
-
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      }
+      sidebarBody={
+        <div className="space-y-4">
           {activeFlyer && (
             <>
               <div className="flex items-center gap-2">
@@ -303,7 +287,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                   aria-label={pickLocale(locale, 'Panfleto activo', 'Active flyer')}
                   value={activeFlyer.id}
                   onChange={(e) => void persistFlyers(flyers, e.target.value)}
-                  className="flex-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                  className="surface-recessed flex-1 rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
                 >
                   {flyers.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -316,7 +300,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                   aria-label={pickLocale(locale, 'Nombre del panfleto', 'Flyer name')}
                   value={activeFlyer.name}
                   onChange={(e) => void updateActiveFlyer({ name: e.target.value })}
-                  className="w-32 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2 py-1.5 text-xs text-[var(--ui-text)]"
+                  className="surface-recessed w-32 rounded px-2 py-1.5 text-xs text-[var(--ui-text)]"
                 />
               </div>
 
@@ -331,7 +315,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                     onChange={(e) =>
                       void updateActiveFlyer({ texture: e.target.value as PaperTexture })
                     }
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2 py-1.5 text-xs text-[var(--ui-text)]"
+                    className="surface-recessed w-full rounded px-2 py-1.5 text-xs text-[var(--ui-text)]"
                   >
                     <option value="texture-clean">{pickLocale(locale, 'Pergamino Limpio', 'Clean Parchment')}</option>
                     <option value="texture-gritty">{pickLocale(locale, 'Panfleto Sucio', 'Gritty Paper')}</option>
@@ -348,7 +332,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                     onChange={(e) =>
                       void updateActiveFlyer({ filter: e.target.value as FlyerFilter })
                     }
-                    className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2 py-1.5 text-xs text-[var(--ui-text)]"
+                    className="surface-recessed w-full rounded px-2 py-1.5 text-xs text-[var(--ui-text)]"
                   >
                     <option value="none">{pickLocale(locale, 'Ninguno', 'None')}</option>
                     <option value="sepia">Sepia</option>
@@ -368,12 +352,12 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                   value={newText}
                   onChange={(e) => setNewText(e.target.value)}
                   placeholder={pickLocale(locale, 'Ej: TORNEO DE TABERNA · 100 PO', 'e.g. TAVERN BRAWL · 100 GP')}
-                  className="w-full rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-3 py-2 text-xs text-[var(--ui-text)]"
+                  className="surface-recessed w-full rounded px-3 py-2 text-xs text-[var(--ui-text)]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleAddText()}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-surface-elevated)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
+                  className="btn-slate inline-flex w-full items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium"
                 >
                   <Type className="h-3.5 w-3.5" strokeWidth={1.75} />
                   {pickLocale(locale, 'Insertar texto', 'Insert text')}
@@ -391,20 +375,20 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     placeholder="https://..."
-                    className="flex-1 rounded border border-[var(--ui-border-strong)] bg-[var(--ui-input)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                    className="surface-recessed flex-1 rounded px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
                   />
                   <button
                     type="button"
                     onClick={() => void handleAddImageUrl()}
-                    className="rounded border border-[var(--ui-border-strong)] px-2.5 text-xs text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
+                    className="btn-slate rounded px-2.5"
                     aria-label="Insertar URL"
                   >
                     <ImagePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
                 </div>
-                <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-[var(--ui-border-strong)] px-3 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-text)]">
+                <label className="btn-slate flex cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-1.5 text-xs">
                   <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {pickLocale(locale, 'Subir imagen local (WebP auto)', 'Upload local image')}
+                  {pickLocale(locale, 'Subir imagen local (WebP)', 'Upload local image')}
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -417,7 +401,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
               <div className="space-y-2 border-t border-[var(--ui-border)] pt-3">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--ui-text-secondary)]">
                   <Stamp className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {pickLocale(locale, 'Sellos y marcas callejeras (Clutter)', 'Street clutter & stamps')}
+                  {pickLocale(locale, 'Sellos y marcas callejeras', 'Street clutter & stamps')}
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
@@ -442,7 +426,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                           rotation: -4,
                         })
                       }
-                      className="rounded border border-[var(--ui-border)] bg-[var(--ui-input)] px-2 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:border-[var(--ui-accent)] hover:text-[var(--ui-text)]"
+                      className="btn-slate rounded px-2 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]"
                     >
                       {label}
                     </button>
@@ -452,12 +436,13 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
             </>
           )}
         </div>
-
-        <div className="grid grid-cols-2 gap-2 border-t border-[var(--ui-border)] p-4">
+      }
+      sidebarFooter={
+        <div className="grid grid-cols-2 gap-2 p-3.5">
           <button
             type="button"
             onClick={handleProject}
-            className="inline-flex items-center justify-center gap-1.5 rounded border border-[var(--ui-border-strong)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] hover:border-[var(--ui-accent)]"
+            className="btn-slate inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-medium"
           >
             <MonitorPlay className="h-3.5 w-3.5" strokeWidth={1.75} />
             {pickLocale(locale, 'Proyectar', 'Project')}
@@ -465,17 +450,15 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
           <button
             type="button"
             onClick={() => void handlePrint()}
-            className="inline-flex items-center justify-center gap-1.5 rounded bg-[var(--ui-accent)] px-3 py-2 text-xs font-semibold text-[var(--ui-accent-ink)] hover:bg-[var(--ui-accent-hover)]"
+            className="btn-brass inline-flex items-center justify-center gap-1.5 rounded px-3 py-2 text-xs font-semibold"
           >
             <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
             {pickLocale(locale, 'Imprimir / PDF', 'Print / PDF')}
           </button>
         </div>
-      </aside>
-
-      {/* Touch-ready Diegetic Flyer Stage */}
-      <section className="diegetic-stage flex flex-col overflow-hidden">
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--ui-border)] bg-[var(--ui-surface)] px-4">
+      }
+      stageToolbar={
+        <>
           <span className="font-mono-tech text-xs text-[var(--ui-text-muted)] uppercase">
             {pickLocale(locale, 'Arrastra con ratón o táctil', 'Drag with mouse or touch')}
           </span>
@@ -483,7 +466,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.45, Number((z - 0.1).toFixed(2))))}
-              className="rounded border border-[var(--ui-border)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]"
+              className="btn-slate rounded px-2 py-0.5 text-xs"
             >
               -
             </button>
@@ -493,14 +476,15 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.2, Number((z + 0.1).toFixed(2))))}
-              className="rounded border border-[var(--ui-border)] px-2 py-0.5 text-xs text-[var(--ui-text-secondary)]"
+              className="btn-slate rounded px-2 py-0.5 text-xs"
             >
               +
             </button>
           </div>
-        </div>
-
-        <div className="flex-1 overflow-auto p-8">
+        </>
+      }
+      stageContent={
+        <div className="p-8">
           {activeFlyer && (
             <div className="flex justify-center">
               <div ref={printRef} style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
@@ -524,11 +508,12 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
                           touchAction: 'none',
                         }}
                         className={`group absolute cursor-grab p-1 active:cursor-grabbing ${
-                          isSelected ? 'outline-2 outline-[#b4651a]' : 'hover:outline hover:outline-dashed hover:outline-[#b4651a]'
+                          isSelected
+                            ? 'outline-2 outline-[#b4651a]'
+                            : 'hover:outline hover:outline-dashed hover:outline-[#b4651a]'
                         }`}
                       >
-                        {/* Floating scale/rotate/delete toolbar hidden during print */}
-                        <div className="print-hidden absolute -top-9 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded border border-[var(--ui-border-strong)] bg-[#1a1d22] px-2 py-1 text-xs whitespace-nowrap text-[var(--ui-text)] opacity-0 shadow-lg transition group-hover:opacity-100">
+                        <div className="print-hidden surface-modal absolute -top-9 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded px-2 py-1 text-xs whitespace-nowrap text-[var(--ui-text)] opacity-0 transition group-hover:opacity-100">
                           <button
                             type="button"
                             onClick={() =>
@@ -616,7 +601,7 @@ export default function FlyersModule({ campaign, locale, onSaveCampaign }: Flyer
             </div>
           )}
         </div>
-      </section>
-    </div>
+      }
+    />
   );
 }

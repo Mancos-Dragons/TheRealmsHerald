@@ -26,3 +26,9 @@ export const LAZY_MODULES: Partial<
     ComponentType<ActiveModuleSharedProps>
   >,
 };
+
+export const LazyRulesGuidesModule = lazy(
+  () => import('@modules/guides/RulesGuidesModule'),
+) as LazyExoticComponent<
+  ComponentType<{ readonly campaign: Campaign; readonly locale: SupportedLocale }>
+>;

@@ -4,8 +4,69 @@ import type {
   NewspaperItem,
   NewspaperState,
 } from '@core/campaign/schemas';
+import type { SupportedLocale } from '@core/i18n/translations';
 
 export type AIArticleKind = 'news' | 'ad' | 'wanted' | 'decree' | 'obituary';
+
+export type EditorialToneId =
+  | 'chronicle'
+  | 'solemn'
+  | 'sensationalist'
+  | 'satirical'
+  | 'urgent'
+  | 'poetic'
+  | 'propaganda';
+
+export interface EditorialToneSpec {
+  readonly id: EditorialToneId;
+  readonly label: Record<SupportedLocale, string>;
+  readonly guidance: string;
+}
+
+export const EDITORIAL_TONES: readonly EditorialToneSpec[] = [
+  {
+    id: 'chronicle',
+    label: { es: 'Crónica Sobria (Periodismo clásico)', en: 'Sober Chronicle (Classic journalism)' },
+    guidance:
+      'TONO CRÓNICA SOBRIA: Redacción periodística clara, precisa y mesurada, priorizando hechos verificables, fechas y fuentes sin exageración.',
+  },
+  {
+    id: 'solemn',
+    label: { es: 'Solemne / Institucional', en: 'Solemn / Official' },
+    guidance:
+      'TONO SOLEMNE E INSTITUCIONAL: Registro formal de cancillería, vocabulario elevado, seriedad protocolar y respeto a la autoridad.',
+  },
+  {
+    id: 'sensationalist',
+    label: { es: 'Sensacionalista / Tabloide', en: 'Sensationalist / Tabloid' },
+    guidance:
+      'TONO SENSACIONALISTA: Titulares impactantes, dramatismo urbano, insinuaciones de escándalo y ritmo ágil pensado para vender ejemplares en la plaza.',
+  },
+  {
+    id: 'satirical',
+    label: { es: 'Satírico / Mordaz', en: 'Satirical / Witty' },
+    guidance:
+      'TONO SATÍRICO Y MORDAZ: Ironía fina, humor inteligente y crítica velada a costumbres, gremios o nobles sin caer en chistes anacrónicos.',
+  },
+  {
+    id: 'urgent',
+    label: { es: 'Boletín de Urgencia / Alarma', en: 'Urgent Bulletin / Alert' },
+    guidance:
+      'TONO URGENTE DE ALARMA: Edición extraordinaria, oraciones breves y directas, foco en riesgos inmediatos e instrucciones prácticas a la población.',
+  },
+  {
+    id: 'poetic',
+    label: { es: 'Bárdico / Evocador', en: 'Bardic / Evocative' },
+    guidance:
+      'TONO BÁRDICO Y EVOCADOR: Prosa literaria con cadencia narrativa, detalles sensoriales y aire legendario sin perder claridad.',
+  },
+  {
+    id: 'propaganda',
+    label: { es: 'Panfletario / Partidista', en: 'Pamphleteer / Partisan' },
+    guidance:
+      'TONO PANFLETARIO: Retórica encendida y persuasiva dirigida a movilizar emociones a favor de una causa, facción o consigna política.',
+  },
+];
 
 export const AIArticleResponseSchema = z.object({
   title: z.string().min(1).max(240),
@@ -22,6 +83,31 @@ export function getLastActivePage(itemsByPage: Record<string, NewspaperItem[]>):
     .filter((num) => Number.isFinite(num) && num >= 1);
 
   return activePages.length === 0 ? 1 : Math.max(...activePages);
+}
+
+/**
+ * Returns only pages that actually have content (used for print/PDF export).
+ * Falls back to [1] only if the entire edition is blank.
+ */
+export function getOccupiedPageNumbers(itemsByPage: Record<string, NewspaperItem[]>): number[] {
+  const occupied = Object.entries(itemsByPage)
+    .filter(([, items]) => items.length > 0)
+    .map(([key]) => Number.parseInt(key, 10))
+    .filter((num) => Number.isFinite(num) && num >= 1)
+    .sort((a, b) => a - b);
+
+  return occupied.length > 0 ? occupied : [1];
+}
+
+/**
+ * Returns pages to display inside the editor: all pages up to the last active one,
+ * plus 1 optional trailing drop-zone page ONLY when page 1 already has content.
+ */
+export function getEditorPageNumbers(itemsByPage: Record<string, NewspaperItem[]>): number[] {
+  const lastActive = getLastActivePage(itemsByPage);
+  const page1HasItems = (itemsByPage['1']?.length ?? 0) > 0;
+  const totalEditorPages = page1HasItems ? lastActive + 1 : 1;
+  return Array.from({ length: totalEditorPages }, (_, idx) => idx + 1);
 }
 
 export function addItemToNewspaper(
@@ -171,19 +257,27 @@ const ARTICLE_KIND_PROMPTS: Record<AIArticleKind, { instruction: string; schemaH
   },
 };
 
+export function getToneSpec(toneId: EditorialToneId): EditorialToneSpec {
+  return EDITORIAL_TONES.find((spec) => spec.id === toneId) ?? EDITORIAL_TONES[0]!;
+}
+
 export function buildNewspaperAIPrompt(params: {
   readonly kind: AIArticleKind;
   readonly censorship: CensorshipLevel;
+  readonly toneId: EditorialToneId;
+  readonly toneNote?: string;
   readonly maxChars: number;
   readonly topic: string;
   readonly town: string;
   readonly character: string;
-  readonly tone: string;
 }): { readonly systemPrompt: string; readonly userPrompt: string } {
   const kindSpec = ARTICLE_KIND_PROMPTS[params.kind];
+  const toneSpec = getToneSpec(params.toneId);
+
   const systemPrompt = [
     'Eres redactor de un periódico impreso en un mundo de fantasía medieval.',
     kindSpec.instruction,
+    toneSpec.guidance,
     CENSORSHIP_PROMPTS[params.censorship],
     `El cuerpo no debe superar ${Math.max(80, Math.min(2000, params.maxChars))} caracteres.`,
     `Responde ESTRICTAMENTE con un objeto JSON válido: ${kindSpec.schemaHint}`,
@@ -193,7 +287,7 @@ export function buildNewspaperAIPrompt(params: {
   if (params.topic.trim()) segments.push(`Tema: ${params.topic.trim()}.`);
   if (params.town.trim()) segments.push(`Ubicación: ${params.town.trim()}.`);
   if (params.character.trim()) segments.push(`Personaje: ${params.character.trim()}.`);
-  if (params.tone.trim()) segments.push(`Tono: ${params.tone.trim()}.`);
+  if (params.toneNote?.trim()) segments.push(`Matiz adicional: ${params.toneNote.trim()}.`);
 
   return { systemPrompt, userPrompt: segments.join(' ') };
 }

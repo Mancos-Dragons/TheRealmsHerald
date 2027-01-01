@@ -1,7 +1,7 @@
 import { Crown, Flower2 } from 'lucide-react';
 import { formatCampaignDate, type CalendarPreset } from '@core/calendar/DateSystem';
 import type { NewspaperConfig, NewspaperItem } from '@core/campaign/schemas';
-import type { SupportedLocale } from '@core/i18n/translations';
+import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 import { SafeHtml } from '@shared/ui/SafeHtml';
 
 interface NewspaperCanvasProps {
@@ -10,7 +10,7 @@ interface NewspaperCanvasProps {
   readonly calendarPreset: CalendarPreset;
   readonly locale: SupportedLocale;
   readonly editionNumber: number;
-  readonly maxPages: number;
+  readonly editorPages: readonly number[];
   readonly selectedItemId: string | null;
   readonly onSelectItem: (item: NewspaperItem, pageNumber: number) => void;
   readonly onMoveItem: (fromPage: number, toPage: number, itemId: string) => void;
@@ -20,7 +20,7 @@ function renderSpecialCard(item: NewspaperItem, locale: SupportedLocale) {
   if (item.specialStyle === 'style-wanted') {
     return (
       <>
-        <h2 className="headline">{locale === 'es' ? 'SE BUSCA' : 'WANTED'}</h2>
+        <h2 className="headline">{pickLocale(locale, 'SE BUSCA', 'WANTED')}</h2>
         {item.image && <img src={item.image} alt={item.title} className="news-img" />}
         <h3 className="font-display mb-2 text-2xl font-bold text-[#2b0a0a]">{item.title}</h3>
         <SafeHtml text={item.body} className="news-body text-center text-lg font-semibold" />
@@ -77,18 +77,18 @@ export function NewspaperCanvas({
   calendarPreset,
   locale,
   editionNumber,
-  maxPages,
+  editorPages,
   selectedItemId,
   onSelectItem,
   onMoveItem,
 }: NewspaperCanvasProps) {
   const formattedDate = formatCampaignDate(config.currentDate, calendarPreset, locale);
-  const pageNumbers = Array.from({ length: maxPages }, (_, idx) => idx + 1);
 
   return (
     <div className="flex flex-col items-center gap-8">
-      {pageNumbers.map((pageNum) => {
+      {editorPages.map((pageNum) => {
         const items = itemsByPage[String(pageNum)] ?? [];
+        const isEmptyTrailingPage = pageNum > 1 && items.length === 0;
         const banners = items.filter((item) => item.type === 'ad' && item.size === 'banner');
         const gridItems = items.filter((item) => !(item.type === 'ad' && item.size === 'banner'));
 
@@ -96,6 +96,7 @@ export function NewspaperCanvas({
           <section
             key={pageNum}
             data-page={pageNum}
+            data-empty-page={isEmptyTrailingPage ? 'true' : undefined}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -107,7 +108,7 @@ export function NewspaperCanvas({
             }}
             className={`paper-page ${config.texture} ${config.fontTheme} ${
               banners.length > 0 ? 'has-banner' : ''
-            }`}
+            } ${isEmptyTrailingPage ? 'print-hidden opacity-65' : ''}`}
           >
             {pageNum === 1 ? (
               <header className="newspaper-header">
@@ -122,66 +123,81 @@ export function NewspaperCanvas({
             ) : (
               <div className="newspaper-meta mb-3 opacity-75">
                 <span className="tabular-nums">
-                  {locale === 'es' ? `Pág. ${pageNum}` : `Page ${pageNum}`}
+                  {pickLocale(locale, `Pág. ${pageNum}`, `Page ${pageNum}`)}
                 </span>
                 <span>{config.name}</span>
                 <span className="tabular-nums">Ed. {editionNumber}</span>
               </div>
             )}
 
-            <div className="columns-container">
-              {gridItems.map((item) => {
-                const isSelected = selectedItemId === item.id;
-                const dragProps = {
-                  draggable: true,
-                  onDragStart: (e: React.DragEvent<HTMLElement>) => {
-                    e.dataTransfer.setData('text/trh-item-id', item.id);
-                    e.dataTransfer.setData('text/trh-from-page', String(pageNum));
-                  },
-                  onClick: () => onSelectItem(item, pageNum),
-                };
+            {isEmptyTrailingPage ? (
+              <div className="print-hidden m-auto max-w-md border-2 border-dashed border-black/30 p-8 text-center">
+                <p className="font-display text-lg font-bold text-[#2b2620]">
+                  {pickLocale(locale, `Página ${pageNum} (vacía)`, `Page ${pageNum} (empty)`)}
+                </p>
+                <p className="mt-2 text-sm text-[#4a4236]">
+                  {pickLocale(
+                    locale,
+                    'Arrastra artículos aquí o selecciona esta página en el editor para ampliarla. Las páginas vacías nunca se exportan al PDF.',
+                    'Drag articles here or select this page in the editor to expand the issue. Empty pages are never exported to PDF.',
+                  )}
+                </p>
+              </div>
+            ) : (
+              <div className="columns-container">
+                {gridItems.map((item) => {
+                  const isSelected = selectedItemId === item.id;
+                  const dragProps = {
+                    draggable: true,
+                    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+                      e.dataTransfer.setData('text/trh-item-id', item.id);
+                      e.dataTransfer.setData('text/trh-from-page', String(pageNum));
+                    },
+                    onClick: () => onSelectItem(item, pageNum),
+                  };
 
-                if (item.type === 'special') {
+                  if (item.type === 'special') {
+                    return (
+                      <article
+                        key={item.id}
+                        {...dragProps}
+                        className={`news-item type-special ${item.specialStyle ?? 'style-wanted'} ${
+                          isSelected ? 'is-selected' : ''
+                        }`}
+                      >
+                        {renderSpecialCard(item, locale)}
+                      </article>
+                    );
+                  }
+
+                  if (item.type === 'ad') {
+                    return (
+                      <article
+                        key={item.id}
+                        {...dragProps}
+                        className={`ad-box ${item.size} ${isSelected ? 'is-selected' : ''}`}
+                      >
+                        <h4>{item.title}</h4>
+                        {item.image && <img src={item.image} alt={item.title} className="news-img" />}
+                        <p>{item.body}</p>
+                      </article>
+                    );
+                  }
+
                   return (
                     <article
                       key={item.id}
                       {...dragProps}
-                      className={`news-item type-special ${item.specialStyle ?? 'style-wanted'} ${
-                        isSelected ? 'is-selected' : ''
-                      }`}
+                      className={`news-item ${item.size} ${isSelected ? 'is-selected' : ''}`}
                     >
-                      {renderSpecialCard(item, locale)}
-                    </article>
-                  );
-                }
-
-                if (item.type === 'ad') {
-                  return (
-                    <article
-                      key={item.id}
-                      {...dragProps}
-                      className={`ad-box ${item.size} ${isSelected ? 'is-selected' : ''}`}
-                    >
-                      <h4>{item.title}</h4>
+                      {item.title && <h3 className="headline">{item.title}</h3>}
                       {item.image && <img src={item.image} alt={item.title} className="news-img" />}
-                      <p>{item.body}</p>
+                      <SafeHtml text={item.body} className="news-body" />
                     </article>
                   );
-                }
-
-                return (
-                  <article
-                    key={item.id}
-                    {...dragProps}
-                    className={`news-item ${item.size} ${isSelected ? 'is-selected' : ''}`}
-                  >
-                    {item.title && <h3 className="headline">{item.title}</h3>}
-                    {item.image && <img src={item.image} alt={item.title} className="news-img" />}
-                    <SafeHtml text={item.body} className="news-body" />
-                  </article>
-                );
-              })}
-            </div>
+                })}
+              </div>
+            )}
 
             {banners.map((banner) => (
               <div

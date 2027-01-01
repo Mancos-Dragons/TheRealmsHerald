@@ -17,7 +17,9 @@ function cleanPrintableClone(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
   clone.style.transform = 'none';
   clone.style.margin = '0';
-  clone.querySelectorAll('.print-hidden, [data-print-hidden="true"]').forEach((el) => el.remove());
+  clone
+    .querySelectorAll('.print-hidden, [data-print-hidden="true"], [data-empty-page="true"]')
+    .forEach((el) => el.remove());
   clone.querySelectorAll('.is-selected').forEach((el) => el.classList.remove('is-selected'));
   return clone;
 }
