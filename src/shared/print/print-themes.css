@@ -1,0 +1,464 @@
+/* ==========================================================================
+   Diegetic Print & Handout Themes (Strictly separated from DM UI tokens)
+   ========================================================================== */
+
+.diegetic-stage {
+  background-color: #181a1f;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(217, 130, 43, 0.04), transparent 45%),
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px, 24px 24px;
+}
+
+.paper-page {
+  --parchment-bg: #f4e6c6;
+  --parchment-ink: #1b1815;
+  --parchment-border: #cbb992;
+
+  background-color: var(--parchment-bg);
+  color: var(--parchment-ink);
+  width: 210mm;
+  min-height: 297mm;
+  height: 297mm;
+  padding: 13mm 15mm 15mm 15mm;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border: 1px solid var(--parchment-border);
+  transform-origin: top center;
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.paper-page.has-banner {
+  padding-bottom: 34mm;
+}
+
+.texture-clean {
+  background-image: url('/assets/img/paper.png');
+  background-size: cover;
+  background-color: #f6ead0;
+}
+
+.texture-gritty {
+  background-image: url('/assets/img/ag-square.png');
+  background-color: #dac99e;
+  filter: sepia(0.28);
+}
+
+.texture-magic {
+  background-image: url('/assets/img/stardust.png');
+  background-color: #e6e3f5;
+  color: #1b1433;
+  border-color: #9b92c2;
+}
+
+/* Diegetic typography themes */
+.font-royal .newspaper-name,
+.font-royal .headline,
+.font-royal .doc-title {
+  font-family: var(--font-display);
+}
+.font-royal .news-body,
+.font-royal .doc-body {
+  font-family: var(--font-editorial);
+}
+
+.font-common .newspaper-name,
+.font-common .headline {
+  font-family: var(--font-editorial);
+  font-weight: 700;
+}
+.font-common .news-body {
+  font-family: var(--font-editorial);
+}
+
+.font-arcane .newspaper-name {
+  font-family: var(--font-display);
+  letter-spacing: 4px;
+}
+.font-arcane .headline,
+.font-arcane .news-body {
+  font-family: var(--font-typewriter);
+}
+
+.font-script .doc-title,
+.font-script .doc-body {
+  font-family: var(--font-typewriter);
+}
+.font-script .doc-signature {
+  font-family: var(--font-editorial);
+  font-style: italic;
+}
+
+/* Broadsheet Header */
+.newspaper-header {
+  text-align: center;
+  border-bottom: 3px double currentColor;
+  margin-bottom: 4.5mm;
+  padding-bottom: 2.5mm;
+}
+
+.newspaper-name {
+  font-size: 3.1rem;
+  line-height: 0.95;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+  letter-spacing: 0.03em;
+}
+
+.newspaper-subtitle {
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-size: 0.9rem;
+  margin-top: 1.5mm;
+  opacity: 0.85;
+}
+
+.newspaper-meta {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  padding: 3px 0;
+  margin-top: 2.5mm;
+  font-family: var(--font-typewriter);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+/* 12-Column Editorial Grid */
+.columns-container {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  column-gap: 4mm;
+  row-gap: 3.5mm;
+  align-items: start;
+  align-content: start;
+  flex: 1;
+}
+
+.span-12 { grid-column: span 12; }
+.span-8  { grid-column: span 8; }
+.span-6  { grid-column: span 6; }
+.span-4  { grid-column: span 4; }
+.span-3  { grid-column: span 3; }
+
+.news-item {
+  padding: 2mm;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  break-inside: avoid;
+  border: 1px dashed transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.news-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: #b4651a;
+}
+
+.news-item.is-selected {
+  outline: 2px solid #b4651a;
+  background: rgba(217, 130, 43, 0.09);
+}
+
+.news-img {
+  width: 100%;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 2mm;
+  filter: grayscale(100%) sepia(25%) contrast(1.15);
+  mix-blend-mode: multiply;
+  border: 1px solid rgba(0, 0, 0, 0.3);
+}
+
+.span-12 .news-img { max-height: 75mm; }
+.span-8 .news-img  { max-height: 55mm; }
+.span-6 .news-img  { max-height: 44mm; }
+.span-4 .news-img  { max-height: 34mm; }
+.span-3 .news-img  { max-height: 24mm; }
+
+.headline {
+  color: inherit;
+  line-height: 1.12;
+  font-weight: 700;
+  margin: 0 0 1.5mm 0;
+}
+
+.news-body {
+  font-family: var(--font-editorial);
+  font-size: 0.92rem;
+  line-height: 1.38;
+  text-align: justify;
+  overflow-wrap: break-word;
+}
+
+.news-item.span-12 .headline {
+  font-size: 2rem;
+  text-align: center;
+  border-bottom: 2px solid currentColor;
+  padding-bottom: 2mm;
+  margin-bottom: 2.5mm;
+}
+.news-item.span-12 .news-body {
+  column-count: 3;
+  column-gap: 4mm;
+}
+.news-item.span-8 .headline {
+  font-size: 1.55rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+  padding-bottom: 1mm;
+}
+.news-item.span-6 .headline {
+  font-size: 1.3rem;
+}
+.news-item.span-4,
+.news-item.span-3 {
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  padding: 2.5mm;
+}
+.news-item.span-4 .headline,
+.news-item.span-3 .headline {
+  font-size: 1.05rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+  padding-bottom: 1mm;
+}
+.news-item.span-4 .news-body,
+.news-item.span-3 .news-body {
+  font-size: 0.84rem;
+}
+
+/* Ads & Footer Banner */
+.ad-box {
+  border: 3px double currentColor;
+  padding: 3.5mm;
+  background: rgba(0, 0, 0, 0.045);
+  text-align: center;
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+.ad-box h4 {
+  font-family: var(--font-typewriter);
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  margin: 0 0 1.5mm 0;
+}
+.ad-box p {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ad-banner-container {
+  position: absolute;
+  bottom: 0;
+  left: 12mm;
+  right: 12mm;
+  height: 28mm;
+  border-top: 2px solid currentColor;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.05);
+  text-align: center;
+  padding: 2mm 4mm;
+}
+.ad-banner-container h3 {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin: 0;
+}
+.ad-banner-container span {
+  font-family: var(--font-typewriter);
+  font-size: 0.85rem;
+}
+
+/* Special Cover Items */
+.news-item.type-special {
+  grid-column: span 12;
+  min-height: 235mm;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 10mm;
+}
+
+.news-item.style-wanted {
+  background-image: url('/assets/img/wood-pattern.png');
+  background-color: #d6c59c;
+  border: 5px solid #2b0a0a;
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.45);
+}
+.news-item.style-wanted .headline {
+  font-family: var(--font-poster);
+  font-size: 4.4rem;
+  letter-spacing: 4px;
+  color: #3a1010;
+  border: none;
+  margin-bottom: 4mm;
+}
+.news-item.style-wanted .news-img {
+  width: 72%;
+  max-height: 92mm;
+  border: 3px solid #2b0a0a;
+  padding: 2mm;
+  background: #fff;
+}
+.wanted-reward {
+  font-family: var(--font-poster);
+  font-size: 2.5rem;
+  color: #9e1b1b;
+  margin-top: auto;
+  border-top: 2px dashed #2b0a0a;
+  border-bottom: 2px dashed #2b0a0a;
+  padding: 4mm 0;
+  width: 100%;
+  text-align: center;
+}
+
+.news-item.style-decree {
+  background-color: #fcf7e8;
+  border: 6px double #b68c2e;
+  outline: 2px solid #1b1815;
+  outline-offset: -10px;
+  text-align: center;
+}
+.news-item.style-decree .headline {
+  font-size: 2.7rem;
+  border-bottom: 2px solid #b68c2e;
+  padding-bottom: 4mm;
+  margin-bottom: 8mm;
+}
+.news-item.style-decree .news-body {
+  font-size: 1.28rem;
+  font-style: italic;
+  line-height: 1.75;
+  width: 88%;
+  text-align: center;
+}
+
+.news-item.style-obituary {
+  background-color: rgba(0, 0, 0, 0.04);
+  border: 4px double #1b1815;
+  text-align: center;
+  padding: 12mm;
+}
+.news-item.style-obituary .headline {
+  font-size: 2.2rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  border-bottom: 2px solid #1b1815;
+  padding-bottom: 3mm;
+  margin-bottom: 6mm;
+}
+
+.wax-seal {
+  width: 34mm;
+  height: 34mm;
+  background-color: #991b1b;
+  border-radius: 50%;
+  box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35), inset -3px -3px 10px rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 245, 230, 0.78);
+  border: 2px dashed rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.wax-seal img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(100%) brightness(0.7) sepia(1) hue-rotate(-50deg) saturate(4) contrast(1.3);
+  mix-blend-mode: multiply;
+}
+
+/* Royal Scribe Document Layouts */
+.doc-decree-inner {
+  width: 100%;
+  height: 100%;
+  border: 6px double #b68c2e;
+  outline: 2px solid #1b1815;
+  outline-offset: -9px;
+  padding: 12mm 14mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.doc-letter-inner,
+.doc-contract-inner {
+  width: 100%;
+  height: 100%;
+  padding: 10mm 12mm;
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-contract-inner {
+  border: 2px solid #1b1815;
+}
+
+/* Print Media Rules */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .paper-page {
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+    page-break-after: always;
+    break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .paper-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .news-item,
+  .ad-box {
+    border-color: transparent !important;
+    outline: none !important;
+  }
+}

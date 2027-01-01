@@ -1,2 +1,9 @@
 node_modules/
+dist/
 server.log
+server_output.log
+test-results/
+playwright-report/
+.env
+.env.*
+*.local
