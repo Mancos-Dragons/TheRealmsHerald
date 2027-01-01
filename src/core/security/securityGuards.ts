@@ -25,8 +25,7 @@ export function escapePlainText(input: string): string {
 }
 
 export function formatAndSanitizeRichText(rawText: string): string {
-  const escaped = escapePlainText(rawText);
-  const withEmphasis = escaped
+  const withEmphasis = rawText
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<strong>$1</strong>')
     .replace(/\n/g, '<br>');

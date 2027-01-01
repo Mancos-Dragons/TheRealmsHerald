@@ -101,7 +101,9 @@ function matchesNpcQuery(npc: WorldNpcEntity, normalizedQuery: string): boolean 
       ...npc.tags,
     ].join(' '),
   );
-  return haystack.includes(normalizedQuery);
+  return normalizedQuery
+    .split(/\s+/)
+    .every((token) => haystack.includes(token));
 }
 
 export function filterWorldNpcs(
