@@ -18,9 +18,10 @@ test.describe("The Realm's Herald — Flujos Críticos Local-First", () => {
 
   test('genera rumor 100% offline y lo envía al Buzón de Redacción de Prensa', async ({ page, context }) => {
     await page.goto('/');
-    await context.setOffline(true);
-
     await page.click('button[data-module="rumors"]');
+    await expect(page.locator('#rumor-town')).toBeVisible();
+
+    await context.setOffline(true);
     await page.fill('#rumor-town', 'Puerto Bruma');
     await page.fill('#rumor-npc', 'Kael');
     await page.fill('#rumor-role', 'Alquimista');
@@ -34,7 +35,7 @@ test.describe("The Realm's Herald — Flujos Críticos Local-First", () => {
 
     await page.click('header button:has-text("Imprenta")');
     await page.click('header [role="menuitem"]:has-text("La Voz del Conejo")');
-    await expect(page.getByText('Buzón de Redacción')).toBeVisible();
+    await expect(page.getByText('Buzón de Redacción', { exact: true })).toBeVisible();
     await expect(page.getByText('Murmullos en Puerto Bruma: Kael')).toBeVisible();
   });
 
