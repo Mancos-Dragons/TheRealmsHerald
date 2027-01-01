@@ -1,0 +1,9 @@
+{
+  // Cloudflare Workers Static Assets configuration for The Realm's Herald (Local-First PWA)
+  "name": "the-realms-herald",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
