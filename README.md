@@ -1,95 +1,32 @@
-# The Realm's Herald 📜
+# The Realm's Herald — Mancos&Dragons
 
 > *"Donde la pluma es tan poderosa como la espada."*
 
-**The Realm's Herald** es una suite de herramientas web diseñada para **Dungeon Masters (DMs)**, escritores y constructores de mundos.  
-Su objetivo es facilitar la creación de documentos diegéticos (periódicos, cartas, decretos) y gestionar la vida del mundo (rumores, facciones, tiempo) con una estética **inmersiva y profesional**.
+**The Realm's Herald** es una suite modular **Local-First (PWA)** para Dungeon Masters, diseñada para crear documentos diegéticos imprimibles y orquestar campañas vivas 100% offline.
 
----
+## Arquitectura (v1.0.0-alpha.1)
 
-## 🌟 Características Principales (Versión 0.2.1)
+- **Stack:** TypeScript estricto (`strict: true`), Vite, React 19, Tailwind CSS v4 compilado, Zod, Dexie.js (IndexedDB), DOMPurify, Lucide Icons y fuentes locales WOFF2 (`@fontsource/*`).
+- **Aislamiento modular:** `src/core/` es 100% agnóstico de UI; `eslint-plugin-boundaries` prohíbe importaciones cruzadas entre módulos (`src/modules/A` nunca importa `src/modules/B`).
+- **Seguridad ISO/IEC 27001:** cero CDNs externos, CSP estricta en `public/_headers`, sanitización con DOMPurify, importación JSON con defensa contra *Prototype Pollution*, claves BYOK restringidas a sesión (nunca `localStorage`) y Segunda Pantalla pública aislada vía `BroadcastChannel`.
+- **Decisiones documentadas:** ver [`docs/adr/`](./docs/adr/).
 
-Actualmente, la suite cuenta con su **Panel de Control Central** y la herramienta insignia: **La Voz del Conejo**.
+## Módulos Activos (Oleada 1)
 
----
+1. **La Voz del Conejo** (`src/modules/newspaper/`): editor de gacetas 12 columnas, portadas especiales (Se Busca, Decreto, Obituario), Buzón de Redacción inter-módulos, importación JSON compatible v0/v1, impresión vectorial y proyección a Segunda Pantalla.
+2. **Susurros de Taberna** (`src/modules/rumors/`): rumores procedurales ES/EN offline con veracidad/temática, historial persistente en IndexedDB, notas privadas aisladas del DM y envío directo a Prensa.
+3. **Escriba Real** (`src/modules/documents/`): archivo multi-documento de decretos, cartas y contratos con sellos vectoriales o emblemas locales comprimidos.
+4. **Pregonero Visual** (`src/modules/flyers/`): lienzo táctil (`PointerEvents`) con persistencia en IndexedDB, texto, imágenes y sellos callejeros (*clutter*).
 
-## 📰 Editor de Prensa — *La Voz del Conejo*
-
-Una herramienta **WYSIWYG** (*What You See Is What You Get*) para maquetar periódicos de fantasía en minutos.
-
-### Funcionalidades
-
-- **Maquetación Inteligente**  
-  Sistema de grilla tipo *Masonry* (12 columnas) donde las noticias se ajustan automáticamente sin dejar huecos.
-
-- **Auto-Flow**  
-  Detección automática de desbordamiento de texto con migración a nuevas páginas.
-
-- **Drag & Drop de Precisión**  
-  Reorganiza tus noticias arrastrándolas intuitivamente entre columnas y páginas.
-
-- **Personalización Total**
-  - **Texturas**: Papel Real (Limpio), Panfleto Sucio (Gritty), Hoja Arcana (Mágico).
-  - **Tipografías**: Estilos para Gacetas Reales, Diarios de Guerra o Manuscritos Arcanos.
-  - **Publicidad Dinámica**: Inserta *Cajas* de anuncios o *Zócalos* (banners) al pie de página.
-
-- **Gestión de Ediciones**  
-  Cálculo automático del número de edición basado en la fecha de tu campaña.
-
-- **Persistencia**  
-  Guarda y carga tus proyectos (`.json`) para continuar editando luego.
-
-- **Exportación**  
-  Genera un **PDF** listo para imprimir o enviar a tus jugadores.
-
----
-
-## 🗺️ Hoja de Ruta (Roadmap)
-
-El proyecto está diseñado para crecer modularmente hasta alcanzar **14 herramientas especializadas**.
-
-### 🚩 Fase 1: Refinamiento de Prensa *(En progreso)*
-
-- [x] Motor de Maquetación y Grilla  
-- [x] Sistema de Archivos (JSON)  
-- [ ] Generador de Titulares Procedural  
-- [ ] Plantillas de **"Se Busca"** y **Obituarios**
-
-### 🔮 Fase 2: Documentos y Entregables *(Próximamente)*
-
-- **Decretos Reales**: Sellos de cera y lenguaje formal  
-- **Cartas Manuscritas**: Correspondencia personal con fuentes caligráficas  
-- **Diario del Bardo**: Resúmenes de sesión con estilos narrativos (Épico / Militar)
-
-### ⚔️ Fase 3: Gestión del Mundo Vivo
-
-- **Línea de Tiempo Viva**: Cronología interactiva de eras y eventos  
-- **Monitor de Facciones**: Matriz de relaciones diplomáticas  
-- **Gestor de Secretos**: ¿Quién sabe qué y cuándo se revela?
-
-### 🎲 Fase 4: Vida y Azar
-
-- **Generador de Rumores**: Chismes de taberna vs. secretos de corte  
-- **Opinión Pública**: Reputación de los aventureros y economía local  
-- **Modo Caos**: Tablas de eventos aleatorios urbanos y mágicos
-
----
-
-## 🛠️ Stack Tecnológico
-
-Arquitectura **Modular ES6** sin dependencias de compilación complejas.
-
----
-
-## 🚀 Instalación y Uso
+## Desarrollo y Verificación
 
 ```bash
-git clone https://github.com/Mancos-Dragons/TheRealmsHerald.git
-cd TheRealmsHerald
+npm install
+npm run dev        # Servidor local Vite
+npm run gate       # Typecheck + ESLint Boundaries + Vitest + Build PWA
+npm run test:e2e   # Pruebas Playwright E2E
 ```
 
----
+## Licencia
 
-## 📜 Licencia
-
-Licencia MIT — Fernando Machado
+Licencia MIT — Fernando Machado / Mancos&Dragons.

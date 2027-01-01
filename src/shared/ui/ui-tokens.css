@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+
+:root {
+  /* 60% Calibrated Neutral Surfaces (DM Desk) */
+  --ui-bg: #121417;
+  --ui-surface: #1a1d22;
+  --ui-surface-elevated: #22262d;
+  --ui-input: #14171b;
+
+  /* 30% Structure & Secondary Typography (WCAG 2.2 AA verified >= 4.5:1) */
+  --ui-border: #2c323b;
+  --ui-border-strong: #3d4552;
+  --ui-text: #eceef2;
+  --ui-text-secondary: #a5aebd;
+  --ui-text-muted: #8b95a5;
+
+  /* 10% Single Functional Accent */
+  --ui-accent: #d9822b;
+  --ui-accent-hover: #e5943e;
+  --ui-accent-ink: #121417;
+
+  /* Semantic Status Only */
+  --ui-success: #2ea06f;
+  --ui-danger: #d94c4c;
+
+  /* Typography */
+  --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-editorial: 'Old Standard TT', Georgia, serif;
+  --font-typewriter: 'Special Elite', 'Courier New', monospace;
+  --font-poster: 'Rye', 'Special Elite', serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--ui-bg);
+  color: var(--ui-text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle technical scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ui-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ui-border-strong);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #525c6c;
+}
+
+/* Consistent focus ring for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
