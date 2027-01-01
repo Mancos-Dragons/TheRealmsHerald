@@ -184,21 +184,19 @@ export default function CharactersModule({
   async function handleCreateCustomTemplate(template: SheetTemplate): Promise<void> {
     const nextCustomTemplates = [...customTemplates, template];
     const nowIso = new Date().toISOString();
+    const templateLogEntry: ActionLogEntry = {
+      id: `log-${Date.now()}`,
+      sourceModule: 'characters',
+      action: 'template.created',
+      summary: `Plantilla personalizada "${template.name}" bautizada (${template.attributes.length} atributos, ${template.proficiencies.length} competencias).`,
+      impact: 'local',
+      timestamp: nowIso,
+    };
     await onSaveCampaign(
       {
         ...campaign,
         characters: { sheets, customTemplates: nextCustomTemplates },
-        actionLog: [
-          {
-            id: `log-${Date.now()}`,
-            sourceModule: 'characters',
-            action: 'template.created',
-            summary: `Plantilla personalizada "${template.name}" bautizada (${template.attributes.length} atributos, ${template.proficiencies.length} competencias).`,
-            impact: 'local',
-            timestamp: nowIso,
-          },
-          ...campaign.actionLog,
-        ].slice(0, 500),
+        actionLog: [templateLogEntry, ...campaign.actionLog].slice(0, 500),
       },
       'characters',
     );

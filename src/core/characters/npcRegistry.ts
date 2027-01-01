@@ -238,6 +238,7 @@ export function createStarterCampaignNpcs(nowIso: string = new Date().toISOStrin
       faction: 'Cofradía de la Moneda Rota',
       kingdom: 'Confederación de Bruma',
       domain: 'Puerto Niebla',
+      location: 'Taberna El Ancla Rota',
       disposition: 'hostile',
       status: 'alive',
       traits: 'Sonrisa cortés, nunca se sienta de espaldas a una puerta.',

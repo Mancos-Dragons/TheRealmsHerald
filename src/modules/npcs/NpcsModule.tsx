@@ -531,7 +531,7 @@ export default function NpcsModule({
         )}
         confirmLabel={pickLocale(locale, 'Eliminar', 'Delete')}
         cancelLabel={pickLocale(locale, 'Cancelar', 'Cancel')}
-        danger
+        destructive
         onCancel={() => setDeleteDialogOpen(false)}
         onConfirm={() => void handleConfirmDelete()}
       />
