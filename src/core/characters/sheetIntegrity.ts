@@ -166,7 +166,7 @@ export function createBlankCharacterForTemplate(
   template: SheetTemplate = BUILT_IN_SHEET_TEMPLATES[0]!,
 ): CharacterSheetData {
   const defaults = buildDefaultValuesForTemplate(template);
-  return CharacterSheetDataSchema.parse({
+  return {
     id: `pc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: '',
     playerName: '',
@@ -184,7 +184,7 @@ export function createBlankCharacterForTemplate(
     publicSummary: '',
     dmNotes: '',
     links: [],
-  });
+  };
 }
 
 export function saveCharacterWithRotatedCode(params: {

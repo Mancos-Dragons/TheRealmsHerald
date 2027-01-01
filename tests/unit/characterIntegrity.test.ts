@@ -27,6 +27,15 @@ const DND5E_TEMPLATE = BUILT_IN_SHEET_TEMPLATES[0]!;
 const PF2E_TEMPLATE = BUILT_IN_SHEET_TEMPLATES[1]!;
 
 describe('Character Sheet Rotating Security Codes & Compatibility Verification', () => {
+  it('initializes blank unsaved drafts cleanly for every built-in template without throwing', () => {
+    for (const template of BUILT_IN_SHEET_TEMPLATES) {
+      const blank = createBlankCharacterForTemplate(template);
+      expect(blank.name).toBe('');
+      expect(blank.templateId).toBe(template.id);
+      expect(Object.keys(blank.attributes).length).toBe(template.attributes.length);
+    }
+  });
+
   it('rotates DM verification codes, verifies exact updates, detects stale and altered codes', () => {
     const codeSeq = ['TRH-AAAA-1111', 'TRH-BBBB-2222', 'TRH-CCCC-3333'];
     let idx = 0;
