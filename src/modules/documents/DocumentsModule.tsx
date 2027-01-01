@@ -1,32 +1,20 @@
 import { useRef, useState } from 'react';
-import {
-  Crown,
-  Feather,
-  Flame,
-  MonitorPlay,
-  Plus,
-  Printer,
-  ScrollText,
-  Shield,
-  Skull,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { MonitorPlay, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   createDefaultDocument,
   type Campaign,
   type DocumentItem,
-  type PaperTexture,
 } from '@core/campaign/schemas';
 import { eventBus } from '@core/events/EventBus';
 import { pickLocale, type SupportedLocale } from '@core/i18n/translations';
 import { readAndCompressImageFile } from '@core/storage/ImageAssetService';
 import { printDiegeticElement } from '@shared/print/PrintService';
 import { broadcastPlayerProjection } from '@shared/screen/PlayerProjectionBridge';
-import { SafeHtml } from '@shared/ui/SafeHtml';
 import { SegmentedTabs } from '@shared/ui/SegmentedTabs';
 import { useToast } from '@shared/ui/ToastProvider';
 import { ToolWorkspaceLayout } from '@shared/ui/ToolWorkspaceLayout';
+import { DocumentPreviewCanvas } from './DocumentPreviewCanvas';
+import { DocumentContentPanel, DocumentStylePanel } from './DocumentSidebarPanels';
 
 export interface DocumentsModuleProps {
   readonly campaign: Campaign;
@@ -34,14 +22,12 @@ export interface DocumentsModuleProps {
   readonly onSaveCampaign: (updated: Campaign, sourceModule: string) => Promise<void>;
 }
 
-const SEAL_ICONS = {
-  crown: Crown,
-  scroll: ScrollText,
-  shield: Shield,
-  flame: Flame,
-  skull: Skull,
-  feather: Feather,
-} as const;
+function resolveActiveDocument(
+  items: readonly DocumentItem[],
+  activeDocumentId: string | null,
+): DocumentItem | null {
+  return items.find((doc) => doc.id === activeDocumentId) ?? items[0] ?? null;
+}
 
 export default function DocumentsModule({
   campaign,
@@ -54,10 +40,12 @@ export default function DocumentsModule({
   const [sidebarTab, setSidebarTab] = useState<'content' | 'style'>('content');
 
   const items = campaign.documents.items;
-  const activeDoc =
-    items.find((doc) => doc.id === campaign.documents.activeDocumentId) ?? items[0] ?? null;
+  const activeDoc = resolveActiveDocument(items, campaign.documents.activeDocumentId);
 
-  async function persistDocuments(nextItems: DocumentItem[], nextActiveId: string | null): Promise<void> {
+  async function persistDocuments(
+    nextItems: DocumentItem[],
+    nextActiveId: string | null,
+  ): Promise<void> {
     await onSaveCampaign(
       { ...campaign, documents: { activeDocumentId: nextActiveId, items: nextItems } },
       'documents',
@@ -141,9 +129,6 @@ export default function DocumentsModule({
     notify(pickLocale(locale, 'Documento proyectado en Segunda Pantalla.', 'Document projected.'), 'success');
   }
 
-  const SealIcon = activeDoc ? SEAL_ICONS[activeDoc.sealEmblem] : Crown;
-  const textScale = activeDoc && activeDoc.body.length > 900 ? 0.82 : 1;
-
   return (
     <ToolWorkspaceLayout
       sidebarHeader={
@@ -204,144 +189,20 @@ export default function DocumentsModule({
           </div>
 
           {activeDoc && sidebarTab === 'content' && (
-            <>
-              <div>
-                <label htmlFor="doc-type" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Formato oficial', 'Document format')}
-                </label>
-                <select
-                  id="doc-type"
-                  value={activeDoc.type}
-                  onChange={(e) =>
-                    void updateActiveDocument({ type: e.target.value as DocumentItem['type'] })
-                  }
-                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
-                >
-                  <option value="decree">{pickLocale(locale, 'Decreto Real', 'Royal Decree')}</option>
-                  <option value="letter">{pickLocale(locale, 'Carta Manuscrita', 'Letter')}</option>
-                  <option value="contract">{pickLocale(locale, 'Contrato / Edicto', 'Contract')}</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="doc-title" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Título / Encabezado', 'Title / Header')}
-                </label>
-                <input
-                  id="doc-title"
-                  type="text"
-                  value={activeDoc.title}
-                  onChange={(e) => void updateActiveDocument({ title: e.target.value })}
-                  className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="doc-body" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Cuerpo del documento', 'Body text')}
-                </label>
-                <textarea
-                  id="doc-body"
-                  rows={7}
-                  value={activeDoc.body}
-                  onChange={(e) => void updateActiveDocument({ body: e.target.value })}
-                  className="surface-recessed w-full rounded px-3 py-2 text-sm leading-relaxed text-[var(--ui-text)]"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="doc-sig" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Firma / Autoridad', 'Signature')}
-                </label>
-                <input
-                  id="doc-sig"
-                  type="text"
-                  value={activeDoc.signature}
-                  onChange={(e) => void updateActiveDocument({ signature: e.target.value })}
-                  className="surface-recessed w-full rounded px-3 py-2 text-sm text-[var(--ui-text)]"
-                />
-              </div>
-            </>
+            <DocumentContentPanel
+              doc={activeDoc}
+              locale={locale}
+              onUpdate={(patch) => void updateActiveDocument(patch)}
+            />
           )}
 
           {activeDoc && sidebarTab === 'style' && (
-            <>
-              <div>
-                <label htmlFor="doc-texture" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Textura del papel', 'Paper texture')}
-                </label>
-                <select
-                  id="doc-texture"
-                  value={activeDoc.texture}
-                  onChange={(e) =>
-                    void updateActiveDocument({ texture: e.target.value as PaperTexture })
-                  }
-                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
-                >
-                  <option value="texture-clean">{pickLocale(locale, 'Pergamino Real', 'Royal Parchment')}</option>
-                  <option value="texture-gritty">{pickLocale(locale, 'Panfleto Sucio', 'Gritty Paper')}</option>
-                  <option value="texture-magic">{pickLocale(locale, 'Hoja Arcana', 'Arcane Sheet')}</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="doc-font" className="mb-1 block text-xs text-[var(--ui-text-secondary)]">
-                  {pickLocale(locale, 'Tipografía editorial', 'Typography')}
-                </label>
-                <select
-                  id="doc-font"
-                  value={activeDoc.font}
-                  onChange={(e) =>
-                    void updateActiveDocument({ font: e.target.value as DocumentItem['font'] })
-                  }
-                  className="surface-recessed w-full rounded px-2.5 py-2 text-sm text-[var(--ui-text)]"
-                >
-                  <option value="font-royal">{pickLocale(locale, 'Corte Real (Cinzel)', 'Royal Court (Cinzel)')}</option>
-                  <option value="font-script">{pickLocale(locale, 'Manuscrito (Special Elite)', 'Script (Special Elite)')}</option>
-                </select>
-              </div>
-
-              {activeDoc.type === 'decree' && (
-                <div className="surface-recessed space-y-2.5 rounded p-3.5">
-                  <span className="block text-xs font-semibold text-[var(--ui-text-secondary)]">
-                    {pickLocale(locale, 'Sello de lacre', 'Wax seal')}
-                  </span>
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {(Object.keys(SEAL_ICONS) as Array<keyof typeof SEAL_ICONS>).map((key) => {
-                      const Icon = SEAL_ICONS[key];
-                      const selected = activeDoc.sealEmblem === key && !activeDoc.customSealImage;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() =>
-                            void updateActiveDocument({ sealEmblem: key, customSealImage: '' })
-                          }
-                          className={`flex items-center justify-center rounded border p-2 ${
-                            selected
-                              ? 'border-[var(--ui-accent)] bg-[var(--ui-surface-elevated)] text-[var(--ui-accent)]'
-                              : 'border-[var(--ui-border)] text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-                          }`}
-                          aria-label={`Sello ${key}`}
-                        >
-                          <Icon className="h-4 w-4" strokeWidth={1.75} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <label className="btn-slate flex cursor-pointer items-center justify-center gap-1.5 rounded px-3 py-2 text-xs">
-                    <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    {pickLocale(locale, 'Subir emblema propio', 'Upload custom seal')}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="hidden"
-                      onChange={(e) => void handleSealUpload(e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
-              )}
-            </>
+            <DocumentStylePanel
+              doc={activeDoc}
+              locale={locale}
+              onUpdate={(patch) => void updateActiveDocument(patch)}
+              onSealUpload={(file) => void handleSealUpload(file)}
+            />
           )}
         </div>
       }
@@ -394,46 +255,7 @@ export default function DocumentsModule({
       stageContent={
         <div className="p-8">
           {activeDoc && (
-            <div className="flex justify-center">
-              <div ref={printRef} style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}>
-                <article className={`paper-page ${activeDoc.texture} ${activeDoc.font}`}>
-                  <div
-                    className={
-                      activeDoc.type === 'decree'
-                        ? 'doc-decree-inner'
-                        : activeDoc.type === 'contract'
-                          ? 'doc-contract-inner'
-                          : 'doc-letter-inner'
-                    }
-                    style={{ fontSize: `${textScale}rem` }}
-                  >
-                    {activeDoc.type === 'decree' && (
-                      <div className="wax-seal mb-6">
-                        {activeDoc.customSealImage ? (
-                          <img src={activeDoc.customSealImage} alt="Sello oficial" />
-                        ) : (
-                          <SealIcon className="h-10 w-10" strokeWidth={1.5} />
-                        )}
-                      </div>
-                    )}
-                    {activeDoc.title && (
-                      <h1 className="doc-title mb-6 border-b-2 border-[#b68c2e] pb-3 text-3xl font-bold tracking-wide uppercase">
-                        {activeDoc.title}
-                      </h1>
-                    )}
-                    <SafeHtml
-                      text={activeDoc.body}
-                      className="doc-body flex-1 text-lg leading-relaxed"
-                    />
-                    {activeDoc.signature && (
-                      <div className="doc-signature mt-8 w-full text-right text-xl font-semibold">
-                        {activeDoc.type === 'decree' ? `Fdo: ${activeDoc.signature}` : activeDoc.signature}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              </div>
-            </div>
+            <DocumentPreviewCanvas doc={activeDoc} zoom={zoom} printRef={printRef} />
           )}
         </div>
       }

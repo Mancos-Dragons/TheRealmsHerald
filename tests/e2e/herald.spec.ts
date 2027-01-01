@@ -32,7 +32,8 @@ test.describe("The Realm's Herald — Flujos Críticos Local-First", () => {
     await page.click('button:has-text("Enviar a Prensa")');
     await context.setOffline(false);
 
-    await page.click('header button:has-text("La Voz del Conejo")');
+    await page.click('header button:has-text("Imprenta")');
+    await page.click('header [role="menuitem"]:has-text("La Voz del Conejo")');
     await expect(page.getByText('Buzón de Redacción')).toBeVisible();
     await expect(page.getByText('Murmullos en Puerto Bruma: Kael')).toBeVisible();
   });

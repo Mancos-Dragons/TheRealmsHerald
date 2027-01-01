@@ -303,6 +303,46 @@ const PF2E_RANK_BONUS: Record<ProficiencyRank, number> = {
   legendary: 8,
 };
 
+const DND5E_RANK_MULTIPLIER: Record<ProficiencyRank, number> = {
+  none: 0,
+  proficient: 1,
+  expertise: 2,
+  trained: 1,
+  expert: 2,
+  master: 2,
+  legendary: 2,
+};
+
+function resolveLinkedAttributeModifier(
+  linkedAttributeKey: string,
+  attributes: Readonly<Record<string, number>>,
+  template: SheetTemplate,
+): number {
+  const attrDef = template.attributes.find((attr) => attr.key === linkedAttributeKey);
+  if (!attrDef) {
+    return 0;
+  }
+  const score = attributes[attrDef.key] ?? attrDef.defaultValue;
+  return calculateAttributeModifier(score, attrDef.modifierMode);
+}
+
+function computeProficiencyRankBonus(
+  rankMode: ProficiencyRankMode,
+  state: ProficiencyState | undefined,
+  proficiencyBonus: number,
+  level: number,
+): number {
+  if (rankMode === 'numeric') {
+    return state?.numericValue ?? 0;
+  }
+  const rank = state?.rank ?? 'none';
+  if (rankMode === 'pf2e') {
+    const rankBonus = PF2E_RANK_BONUS[rank];
+    return rankBonus > 0 ? rankBonus + level : 0;
+  }
+  return proficiencyBonus * DND5E_RANK_MULTIPLIER[rank];
+}
+
 export function calculateProficiencyTotal(params: {
   readonly definition: ProficiencyDefinition;
   readonly state: ProficiencyState | undefined;
@@ -311,30 +351,18 @@ export function calculateProficiencyTotal(params: {
   readonly proficiencyBonus: number;
   readonly level: number;
 }): number {
-  const { definition, state, attributes, template, proficiencyBonus, level } = params;
-  const attrDef = template.attributes.find((a) => a.key === definition.linkedAttributeKey);
-  const attrScore = attrDef ? (attributes[attrDef.key] ?? attrDef.defaultValue) : 10;
-  const baseMod = attrDef ? calculateAttributeModifier(attrScore, attrDef.modifierMode) : 0;
-  const extra = state?.bonusOverride ?? 0;
-
-  if (definition.rankMode === 'numeric') {
-    return baseMod + (state?.numericValue ?? 0) + extra;
-  }
-
-  const rank = state?.rank ?? 'none';
-  if (definition.rankMode === 'pf2e') {
-    const rankBonus = PF2E_RANK_BONUS[rank] ?? 0;
-    const trainedLevel = rankBonus > 0 ? level : 0;
-    return baseMod + rankBonus + trainedLevel + extra;
-  }
-
-  if (rank === 'expertise') {
-    return baseMod + proficiencyBonus * 2 + extra;
-  }
-  if (rank === 'proficient') {
-    return baseMod + proficiencyBonus + extra;
-  }
-  return baseMod + extra;
+  const baseMod = resolveLinkedAttributeModifier(
+    params.definition.linkedAttributeKey,
+    params.attributes,
+    params.template,
+  );
+  const rankBonus = computeProficiencyRankBonus(
+    params.definition.rankMode,
+    params.state,
+    params.proficiencyBonus,
+    params.level,
+  );
+  return baseMod + rankBonus + (params.state?.bonusOverride ?? 0);
 }
 
 export function buildDefaultValuesForTemplate(template: SheetTemplate): {
